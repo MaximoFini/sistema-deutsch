@@ -1,0 +1,3 @@
+{% load ui %}{% comment %}
+Filtros aplicados como chips con «x» y «Limpiar todo». applied: lista de (texto, url_para_quitarlo); clear_url.
+{% endcomment %}{% if applied %}<div class="ui-filters" role="group" aria-label="Filtros aplicados"><span class="ui-filters__label">Filtrando por:</span>{% for text, url in applied %}<a class="ui-filter-chip" href="{{ url }}"><span>{{ text }}</span>{% icon "x" "ui-icon ui-icon--sm" %}<span class="sr-only">(quitar este filtro)</span></a>{% endfor %}{% if clear_url %}<a class="ui-link" href="{{ clear_url }}">Limpiar todo</a>{% endif %}</div>{% endif %}

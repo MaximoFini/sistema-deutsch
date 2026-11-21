@@ -1,0 +1,1 @@
+{% load ui %}{# Chip de estado: ícono + texto + tono (info|success|warning|danger|neutral). Nunca depende solo del color. #}<span class="ui-chip ui-chip--{{ tone }}{% if size %} ui-chip--{{ size }}{% endif %}">{% icon icon "ui-icon ui-icon--sm" %}<span>{{ label }}</span></span>

@@ -56,6 +56,7 @@ MIDDLEWARE = [
     "django_htmx.middleware.HtmxMiddleware",
     "axes.middleware.AxesMiddleware",
     "apps.wholesale.middleware.WholesaleHostMiddleware",
+    "apps.core.usage.UsageMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -129,6 +130,10 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Sistema Deutsch <no-repl
 
 FIELD_ENCRYPTION_KEYS = env.list("FIELD_ENCRYPTION_KEY")
 ALLOW_CHANNEL_WRITES = env.bool("ALLOW_CHANNEL_WRITES", default=False)
+
+# M10-01 (DDEV-68): registro de uso del panel sin datos personales. Se puede apagar sin romper nada.
+USAGE_METRICS_ENABLED = env.bool("USAGE_METRICS_ENABLED", default=True)
+USAGE_RETENTION_DAYS = env.int("USAGE_RETENTION_DAYS", default=180)
 
 # ── Tiendanube (M1) ──
 TN_APP_ID = env("TN_APP_ID", default="")

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% load orders %}
+{% load orders ui %}
 {% block title %}Conversación · Mercado Libre{% endblock %}
 {% block content %}
 <a href="{% url 'ml:threads' %}" class="text-sm underline">← Mensajes</a>
 <div class="mt-2 mb-3 flex flex-wrap items-center gap-3">
   <h1 class="text-xl font-semibold">{% if document %}{{ document.customer|default:"Comprador sin datos" }}{% else %}Conversación {{ thread_key }}{% endif %}</h1>
   {% if document %}
-    <span class="rounded px-2 py-0.5 text-sm font-medium {{ document.status|status_classes }}">{{ status_label }}</span>
+    {% status_chip document.status historical=document.is_historical size="lg" %}
     {% if perms.sales.view_salesdocument %}<a href="{% url 'sales:detail' document.pk %}" class="text-sm underline">Ver pedido {{ document.channel_reference|default:document }}</a>{% else %}<span class="text-sm text-stone-600">{{ document.channel_reference }}</span>{% endif %}
   {% else %}
     <span class="rounded bg-amber-100 px-2 py-0.5 text-sm text-amber-900">Pedido no encontrado</span>

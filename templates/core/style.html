@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{# ui:permite-varias-primarias (catálogo de componentes) #}
+{% load static ui %}
+{% block title %}Sistema de diseño del panel · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-body" data-no-autofocus style="background: transparent; display: grid; gap: 2.5rem">
+  <header>
+    <p class="ui-muted" style="font-weight:600; text-transform:uppercase; letter-spacing:.04em; font-size:var(--ui-text-sm)">Solo usuarios internos · M10-04</p>
+    <h1 class="ui-h1">Sistema de diseño del panel</h1>
+    <p class="ui-muted" style="max-width: 48rem">Una sola fuente de colores, tipografía y componentes para el panel y la tienda mayorista (<code>static/brand/tokens.css</code>). Cada componente usa solo esos tokens. La tienda tiene su propia página en <a class="ui-link" href="/mayorista/estilo/">/mayorista/estilo/</a>.</p>
+  </header>
+
+  <section aria-labelledby="s-logo">
+    <h2 id="s-logo" class="ui-card__title" style="margin-bottom:.75rem">Logo</h2>
+    <div style="display:flex; flex-wrap:wrap; gap:1rem">
+      <div style="background:var(--brand-ink); padding:1.75rem; border-radius:.75rem"><img src="{% static 'brand/deutsch-logo-negativo.svg' %}" alt="Logo negativo sobre negro (barra superior)" style="height:28px; width:auto"></div>
+      <div class="ui-card" style="padding:1.75rem"><img src="{% static 'brand/deutsch-isotipo.svg' %}" alt="Isotipo (favicon)" style="height:40px; width:auto"></div>
+    </div>
+    <p class="ui-help" style="margin-top:.5rem">En la barra superior: logo negativo a 28 px de alto (124 px de ancho; el mínimo del manual es 10 mm ≈ 38 px), sin recolorear ni deformar, con aire alrededor (área de seguridad). Favicon: el isotipo.</p>
+  </section>
+
+  <section aria-labelledby="s-color">
+    <h2 id="s-color" class="ui-card__title" style="margin-bottom:.75rem">Colores y contraste</h2>
+    <p class="ui-help" style="margin-bottom:.75rem">Los valores se leen del archivo de tokens en vivo; los mismos pares los revisa un test automático. AA pide 4,5:1 para texto normal y 3:1 para texto grande, bordes e íconos de controles. En alto contraste el texto llega a 7:1 (AAA).</p>
+    <div class="ui-table-wrap"><table class="ui-table">
+      <caption class="sr-only">Pares de color texto sobre fondo y su contraste</caption>
+      <thead><tr><th scope="col">Muestra</th><th scope="col">Texto</th><th scope="col">Fondo</th><th scope="col" class="ui-num">Contraste</th><th scope="col" class="ui-num">Mínimo</th><th scope="col" class="ui-num">Alto contraste</th></tr></thead>
+      <tbody>{% for p in pairs %}<tr><td><span style="display:inline-block; padding:.15rem .6rem; border-radius:.35rem; color:{{ p.fg_hex }}; background:{{ p.bg_hex }}; border:1px solid var(--ui-border)">Aa texto</span></td><td><code>{{ p.fg }}</code> {{ p.fg_hex }}</td><td><code>{{ p.bg }}</code> {{ p.bg_hex }}</td><td class="ui-num">{{ p.ratio }}:1 {% if p.ratio >= p.min %}{% chip "Cumple" "success" "check" "" %}{% else %}{% chip "No cumple" "danger" "x" "" %}{% endif %}</td><td class="ui-num">{{ p.min }}:1</td><td class="ui-num">{{ p.high }}:1</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="ui-help" style="margin-top:.5rem">El azul de marca #007DC5 da 4,4:1 sobre blanco: solo para el logo, bordes y textos grandes. Para texto y botones se usa #00659F.</p>
+  </section>
+
+  <section aria-labelledby="s-tones">
+    <h2 id="s-tones" class="ui-card__title" style="margin-bottom:.75rem">Para qué es cada color</h2>
+    <ul style="display:grid; gap:.5rem">
+      {% for tone, text in tones.items %}<li style="display:flex; gap:.75rem; align-items:center">{% if tone == "danger" %}{% chip "Crítico" tone "alert-triangle" %}{% elif tone == "warning" %}{% chip "Atención" tone "alert-circle" %}{% elif tone == "success" %}{% chip "Listo" tone "check" %}{% elif tone == "info" %}{% chip "En curso" tone "info" %}{% else %}{% chip "Sin acción" tone "dot" %}{% endif %}<span>{{ text }}</span></li>{% endfor %}
+    </ul>
+    {% include "ui/components/alert.html" with tone="info" title="Regla: el rojo es un recurso escaso" text="Rojo solo para: vencido, error bloqueante y acción destructiva. Los contadores de trabajo (preguntas, pedidos para preparar) van en neutro. «Cancelado» y los pedidos históricos van en gris: un estado no es una alerta." %}
+  </section>
+
+  <section aria-labelledby="s-states">
+    <h2 id="s-states" class="ui-card__title" style="margin-bottom:.75rem">Estados de pedido</h2>
+    <p class="ui-help" style="margin-bottom:.75rem">Todos los estados de <code>sales/states.py</code>. Cada chip lleva ícono + texto + color: se entiende igual en escala de grises.</p>
+    <div class="ui-table-wrap"><table class="ui-table">
+      <caption class="sr-only">Chip de cada estado de pedido</caption>
+      <thead><tr><th scope="col">Chip</th><th scope="col">Código</th><th scope="col">Tono</th><th scope="col">Ícono</th></tr></thead>
+      <tbody>{% for c in chips %}<tr><td>{% status_chip c.status %}</td><td><code>{{ c.status }}</code></td><td>{{ c.tone }}</td><td>{{ c.icon }}</td></tr>{% endfor %}
+      <tr><td>{% status_chip "delivered" historical=True %}</td><td><code>is_historical</code></td><td>neutral</td><td>archive</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section aria-labelledby="s-type">
+    <h2 id="s-type" class="ui-card__title" style="margin-bottom:.75rem">Tipografía, espaciado y densidad</h2>
+    <div class="ui-card" style="padding:1rem; display:grid; gap:.25rem">
+      <p style="font-size:var(--ui-text-2xl); font-weight:700">32 · números grandes</p>
+      <p style="font-size:var(--ui-text-xl); font-weight:600">24 · título de pantalla</p>
+      <p style="font-size:var(--ui-text-lg)">18 · destacado</p>
+      <p style="font-size:var(--ui-text-base)">16 · base de lectura (Source Sans 3, con Calibri y la sans del sistema de respaldo)</p>
+      <p style="font-size:var(--ui-text-sm)">14 · tablas en modo compacto</p>
+      <p style="font-size:var(--ui-text-xs)" class="ui-muted">12 · solo etiquetas auxiliares, nunca información crítica</p>
+    </div>
+    <p class="ui-help" style="margin-top:.5rem">Grilla de 4/8 px. Tres densidades por usuario: cómoda (filas de 56 px), normal (44 px) y compacta (36 px). Importes y cantidades con cifras tabulares, alineados a la derecha. Se elige en <a class="ui-link" href="{% url 'accounts:preferences' %}">Preferencias de pantalla</a>, junto con el alto contraste y el tamaño de letra.</p>
+  </section>
+
+  <section aria-labelledby="s-buttons">
+    <h2 id="s-buttons" class="ui-card__title" style="margin-bottom:.75rem">Botones</h2>
+    <div style="display:flex; flex-wrap:wrap; gap:.75rem; align-items:flex-start">
+      {% include "ui/components/button.html" with label="Acción principal" variant="primary" type="button" %}
+      {% include "ui/components/button.html" with label="Secundaria" variant="secondary" type="button" icon="plus" %}
+      {% include "ui/components/button.html" with label="Fantasma" variant="ghost" type="button" %}
+      {% include "ui/components/button.html" with label="Cancelar pedido" variant="danger" type="button" icon="trash" confirm="Se cancela el pedido y se avisa a Tiendanube. ¿Seguís?" %}
+      <div>{% include "ui/components/button.html" with label="Facturar" variant="secondary" type="button" disabled_reason="Primero marcalo como cobrado." id="demo-disabled" %}</div>
+    </div>
+    {% include "ui/components/alert.html" with tone="info" title="Una sola acción primaria por pantalla" text="Si una plantilla tiene más de un botón primario, Django avisa al arrancar en desarrollo (chequeo core.W001). Las acciones destructivas dicen la consecuencia antes de confirmar." %}
+  </section>
+
+  <section aria-labelledby="s-msg">
+    <h2 id="s-msg" class="ui-card__title" style="margin-bottom:.75rem">Mensajes</h2>
+    <div style="display:grid; gap:.5rem">
+      {% include "ui/components/alert.html" with tone="success" title="Pedido TN-1042 guardado." text="" %}
+      {% include "ui/components/alert.html" with tone="info" title="" text="Hay 3 pedidos nuevos desde que entraste." %}
+      {% include "ui/components/alert.html" with tone="warning" title="Este pedido lleva 26 h sin cobrar." text="Revisá el comprobante o escribile al cliente." %}
+      {% include "ui/components/alert.html" with tone="danger" title="No pudimos guardar el pedido." text="No se perdió nada: probá de nuevo en un momento." %}
+    </div>
+  </section>
+
+  <section aria-labelledby="s-table">
+    <h2 id="s-table" class="ui-card__title" style="margin-bottom:.75rem">Tabla, filtros y paginación</h2>
+    {% include "ui/components/filters.html" with applied=demo_filters clear_url="#" %}
+    <div style="margin-top:.75rem">{% include "ui/components/table.html" with columns=demo_columns rows=demo_rows selectable=True caption="Ejemplo de pedidos" %}</div>
+    <p class="ui-help" style="margin:.75rem 0 .25rem">Sin filas, cargando y con error:</p>
+    <div style="display:grid; gap:.75rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))">
+      {% include "ui/components/table.html" with columns=demo_columns rows=None empty_title="No hay pedidos para preparar" empty_text="Los nuevos aparecen acá solos." %}
+      {% include "ui/components/table.html" with columns=demo_columns rows=demo_rows loading="Buscando pedidos…" %}
+      {% include "ui/components/table.html" with columns=demo_columns rows=demo_rows error="No pudimos traer los pedidos. Probá de nuevo en un minuto." %}
+    </div>
+  </section>
+
+  <section aria-labelledby="s-card">
+    <h2 id="s-card" class="ui-card__title" style="margin-bottom:.75rem">Ficha</h2>
+    {% include "ui/components/card.html" with id="demo-card" title="Pedido TN-1042" subtitle="Club Náutico Hacoaj · Tiendanube · 21/11/2026" status="preparing" action_label="Marcar como listo" action_href="#" %}
+  </section>
+
+  <section aria-labelledby="s-form">
+    <h2 id="s-form" class="ui-card__title" style="margin-bottom:.75rem">Formulario</h2>
+    <div class="ui-card" style="padding:1rem">
+      {% form_errors demo_form %}
+      <div style="margin-top:1rem">{% ui_field demo_form.cuit %}{% ui_field demo_form.email %}</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-empty">
+    <h2 id="s-empty" class="ui-card__title" style="margin-bottom:.75rem">Estado vacío y carga</h2>
+    <div style="display:grid; gap:.75rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))">
+      <div class="ui-card">{% include "ui/components/empty.html" with isotipo=True title="No hay preguntas sin responder" text="Cuando entre una nueva, aparece acá." action_label="Ver respondidas" action_href="#" %}</div>
+      <div class="ui-card">{% include "ui/components/loading.html" with text="Preparando etiquetas…" %}</div>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,21 +1,5 @@
-{# Menú del panel: cada ítem se muestra solo si el usuario tiene el permiso. Los módulos M1–M8 agregan los suyos acá. #}
-<a href="{% url 'core:home' %}" class="hover:underline">Inicio</a>
-{% if perms.sales.view_salesdocument %}<a href="{% url 'sales:list' %}" class="hover:underline">Pedidos</a>{% endif %}
-{% if perms.sales.change_order_status %}<a href="{% url 'sales:prepare' %}" class="hover:underline">Preparar</a>{% endif %}
-{% if perms.fulfillment.view_pickbatch %}<a href="{% url 'sales:batches' %}" class="hover:underline">Tandas</a>{% endif %}
-{% if perms.sales.change_order_status %}<a href="{% url 'sales:dispatch' %}" class="hover:underline">Despacho</a>{% endif %}
-{% if perms.fulfillment.manage_carriers %}<a href="{% url 'sales:carriers' %}" class="hover:underline">Expresos</a>{% endif %}
-{% if perms.sales.receive_return %}<a href="{% url 'sales:returns' %}" class="hover:underline">Devoluciones</a>{% endif %}
-{% if perms.catalog.view_variant %}<a href="{% url 'catalog:list' %}" class="hover:underline">Catálogo</a>{% endif %}
-{% if perms.catalog.manage_links %}<a href="{% url 'catalog:unlinked' %}" class="hover:underline">Sin vincular</a>{% endif %}
-{% if perms.catalog.view_channel_stock %}<a href="{% url 'catalog:channel_stock' %}" class="hover:underline">Stock y precios</a>{% endif %}
-{% if perms.catalog.view_quality %}<a href="{% url 'catalog:quality' %}" class="hover:underline">Calidad</a>{% endif %}
-{% if perms.conversations.view_question or perms.conversations.view_message or perms.conversations.view_claim or perms.catalog.view_listing_health %}
-<span class="contents" hx-get="{% url 'ml:counters' %}" hx-trigger="load, every 60s" hx-swap="innerHTML">{% include "conversations/_menu_links.html" %}</span>
-{% endif %}
-{% if perms.wholesale.view_customeraccount %}<a href="{% url 'wholesale_customers:list' %}" class="hover:underline">Mayoristas</a>{% elif perms.wholesale.manage_store %}<a href="{% url 'store_admin:settings' %}" class="hover:underline">Mayoristas</a>{% endif %}
-{% if perms.reports.view_reports %}<a href="{% url 'reports:summary' %}" class="hover:underline">Reportes</a>{% endif %}
-{% if perms.alerts.view_alert %}<a href="{% url 'alerts:list' %}" class="hover:underline">Avisos</a>{% endif %}
-{% if perms.integrations.view_status %}<a href="{% url 'integrations:status' %}" class="hover:underline">Integraciones</a>{% endif %}
-{% if perms.accounts.manage_users %}<a href="{% url 'accounts:user_list' %}" class="hover:underline">Usuarios</a>{% endif %}
-{% if perms.audit.view_auditlog %}<a href="{% url 'audit:list' %}" class="hover:underline">Auditoría</a>{% endif %}
+{# Menú de siempre (esqueleto v1). Sale del registro único apps/core/navigation.py, con las etiquetas y el orden de antes. #}
+{% for item in nav.legacy_before_ml %}<a href="{{ item.url }}" class="hover:underline">{{ item.legacy_label }}</a>
+{% endfor %}{% if nav.legacy_ml %}<span class="contents" hx-get="{% url 'ml:counters' %}" hx-trigger="load, every 60s" hx-swap="innerHTML">{% include "conversations/_menu_links.html" %}</span>
+{% endif %}{% for item in nav.legacy_after_ml %}<a href="{{ item.url }}" class="hover:underline">{{ item.legacy_label }}</a>
+{% endfor %}

@@ -2,6 +2,17 @@
 
 Fecha: 2026-11-20. Cada pregunta dice **a quién** hay que hacérsela, **por qué importa** y **qué ticket/decisión destraba**. Las marcadas **[bloqueante]** impiden empezar algo; el resto se puede decidir sobre la marcha.
 
+## Respuestas de Deutsch (2026-11-21) a las 4 preguntas bloqueantes
+
+1. **Alcance y orden:** M10 se hace **antes del lanzamiento**, todo junto (no queda para después de M9).
+2. **Personas:** unas **5 personas por día**, sumando todos los roles. Las pruebas de uso se leen como casos, no como muestra.
+3. **Dispositivos:** **computadora y teléfono**, pero la versión **mobile queda fuera de M10** y pasa a un módulo futuro. M10 se diseña y prueba para computadora.
+4. **Alertas que no pueden perderse:** despacho vencido, reclamo, falla de integración, pago rechazado y **preguntas sin responder en Mercado Libre**. Pueden faltar otras; la configuración fina se hace después.
+
+Consecuencia: las preguntas 10 a 14 (depósito) ya no bloquean; se retoman con el módulo mobile.
+
+Plane (2026-11-21): DDEV-71 (M10-03, depósito mobile) quedó Cancelled; se quitó lo mobile de DDEV-68, 72, 74, 84, 88, 93 y 94. Preparar/Tandas/Despacho en computadora pasan a DDEV-88. El texto de DDEV-71 queda como insumo del módulo mobile futuro.
+
 ## A. Alcance y prioridad (decide Deutsch / el dueño)
 
 1. **[bloqueante] ¿Quieren que se haga este módulo ahora, y en qué orden frente a lo que está pendiente de otros módulos?** Un primer corte útil (pruebas + cimientos + inicio + depósito + alertas + formularios + accesibilidad) son del orden de 16–20 semanas-persona; el módulo completo, unas 30–35. Destraba: todo (tickets-propuestos.md).

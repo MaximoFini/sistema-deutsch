@@ -1,0 +1,4 @@
+{% load ui %}{% comment %}
+Mensaje. tone: success|info|warning|danger. title, text. Los errores no se cierran solos; los éxitos pueden
+cerrarse solos (autoclose). role=alert para error y advertencia, role=status para el resto.
+{% endcomment %}<div class="ui-alert ui-alert--{{ tone|default:'info' }}" role="{% if tone == 'danger' or tone == 'warning' %}alert{% else %}status{% endif %}"{% if autoclose and tone == 'success' %} data-autoclose="6000"{% endif %}>{% if tone == 'danger' %}{% icon "alert-triangle" %}{% elif tone == 'warning' %}{% icon "alert-circle" %}{% elif tone == 'success' %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %}<div>{% if title %}<p class="ui-alert__title">{{ title }}</p>{% endif %}{% if text %}<p>{{ text }}</p>{% endif %}</div></div>

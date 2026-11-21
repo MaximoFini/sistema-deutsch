@@ -72,3 +72,68 @@ class UserPermissionDenial(models.Model):
         verbose_name = "permiso quitado"
         verbose_name_plural = "permisos quitados"
         constraints = [models.UniqueConstraint(fields=["user", "permission"], name="unique_user_denial")]
+
+
+class UserPreference(models.Model):
+    """Preferencias de presentación de cada usuario (M10-04 y M10-05). Solo cambian cómo se ve el panel."""
+
+    class TextSize(models.TextChoices):
+        NORMAL = "normal", "Normal"
+        LARGE = "large", "Más grande"
+        XLARGE = "xlarge", "Mucho más grande"
+
+    class Density(models.TextChoices):
+        COMFORTABLE = "comfortable", "Cómoda (filas altas)"
+        NORMAL = "normal", "Normal"
+        COMPACT = "compact", "Compacta (más filas en pantalla)"
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="ui_preference")
+    ui_v2 = models.BooleanField("usar el diseño nuevo", default=False)
+    high_contrast = models.BooleanField("alto contraste", default=False)
+    text_size = models.CharField(
+        "tamaño de letra", max_length=10, choices=TextSize.choices, default=TextSize.NORMAL
+    )
+    density = models.CharField("densidad", max_length=12, choices=Density.choices, default=Density.NORMAL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "preferencia de pantalla"
+        verbose_name_plural = "preferencias de pantalla"
+
+    def __str__(self) -> str:
+        return f"Preferencias de {self.user}"
+
+
+DEFAULT_PREFERENCE = UserPreference(ui_v2=False, high_contrast=False, text_size="normal", density="normal")
+
+
+SESSION_KEY = "ui_pref"
+PREF_FIELDS = ("ui_v2", "high_contrast", "text_size", "density")
+
+
+def preference_for(user, session=None) -> UserPreference:
+    """Preferencias del usuario sin crear la fila (las que no guardó valen por defecto).
+
+    Se guardan en la sesión para no sumar una consulta por página (los presupuestos de rendimiento
+    de tests/test_rendimiento.py cuentan consultas). Al iniciar sesión se leen de la base, así que
+    se recuerdan al volver a entrar; al cambiarlas se actualiza la sesión (`remember_preference`).
+    """
+    if not getattr(user, "is_authenticated", False):
+        return DEFAULT_PREFERENCE
+    cached = getattr(user, "_ui_preference_cache", None)
+    if cached is not None:
+        return cached
+    data = session.get(SESSION_KEY) if session is not None else None
+    if isinstance(data, dict) and data.get("user") == user.pk:
+        cached = UserPreference(user_id=user.pk, **{k: data[k] for k in PREF_FIELDS if k in data})
+    else:
+        cached = UserPreference.objects.filter(user=user).first() or DEFAULT_PREFERENCE
+        if session is not None:
+            remember_preference(session, user, cached)
+    user._ui_preference_cache = cached
+    return cached
+
+
+def remember_preference(session, user, pref: UserPreference) -> None:
+    session[SESSION_KEY] = {"user": user.pk, **{k: getattr(pref, k) for k in PREF_FIELDS}}
+    user._ui_preference_cache = pref

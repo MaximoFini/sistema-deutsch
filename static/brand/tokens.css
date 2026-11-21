@@ -32,6 +32,7 @@
   --brand-gray-50: #f6f7f8;
   --brand-gray-200: #e3e7ea;
   --brand-gray-400: #9aa3ab;
+  --brand-gray-500: #7b858e; /* bordes de controles del panel: 3,7:1 sobre blanco */
   --brand-gray-600: #5b6670;
   --brand-gray-800: #3a434b;
 
@@ -45,4 +46,102 @@
   --brand-font: "Source Sans 3", Calibri, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --brand-radius: 0.5rem;
   --brand-tap: 2.75rem; /* 44 px: tamaño mínimo de algo que se toca con el pulgar */
+
+  /* ---- Panel interno (M10-04) ------------------------------------------------------------------
+   * Un solo archivo de tokens para panel y tienda. Reglas:
+   *  - El ROJO (--brand-danger) queda reservado a: vencido, error bloqueante y acción destructiva.
+   *  - El ÁMBAR (--brand-warning) es «atención»: hay que hacer algo hoy.
+   *  - Los contadores de trabajo (preguntas, pedidos para preparar) van en neutro, nunca en rojo.
+   *  - Un estado de pedido no es una alerta: «Cancelado» e «histórico» van en gris.
+   * Contrastes verificados por tests/test_sistema_diseno.py (pares declarados en apps/core/design.py).
+   */
+  --ui-bg: var(--brand-gray-50);
+  --ui-surface: var(--brand-white);
+  --ui-text: var(--brand-ink);
+  --ui-text-muted: var(--brand-gray-600);
+  --ui-border: var(--brand-gray-200);
+  --ui-border-strong: var(--brand-gray-500);
+  --ui-primary: var(--brand-blue-text);
+  --ui-primary-hover: var(--brand-blue-dark);
+  --ui-link: var(--brand-blue-text);
+  --ui-selected: var(--brand-water);
+  --ui-selected-soft: var(--brand-water-50);
+  --ui-focus: var(--brand-blue-dark);
+  --ui-topbar: var(--brand-ink);
+  --ui-topbar-text: var(--brand-white);
+  --ui-info: var(--brand-blue-text);
+  --ui-info-bg: var(--brand-water-50);
+  --ui-neutral: var(--brand-gray-800);
+  --ui-neutral-bg: var(--brand-gray-200);
+
+  /* Escala tipográfica (rem: crece con el tamaño de letra elegido por el usuario). */
+  --ui-text-xs: 0.75rem;
+  --ui-text-sm: 0.875rem;
+  --ui-text-base: 1rem;
+  --ui-text-lg: 1.125rem;
+  --ui-text-xl: 1.5rem;
+  --ui-text-2xl: 2rem;
+
+  /* Espaciado (grilla de 4/8 px) y densidad. La densidad cambia el alto de filas y controles. */
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-space-4: 1rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-8: 2rem;
+  --ui-row: 2.75rem; /* normal: ~44 px */
+  --ui-control: 2.5rem;
+  --ui-sidebar: 15rem;
+}
+
+/* Densidades (preferencia por usuario). */
+[data-density="comfortable"] {
+  --ui-row: 3.5rem;
+  --ui-control: 3rem;
+}
+[data-density="compact"] {
+  --ui-row: 2.25rem;
+  --ui-control: 2rem;
+}
+
+/* Tamaño de letra (preferencia por usuario). Todo el panel usa rem, así que escala completo. */
+html[data-text="large"] {
+  font-size: 112.5%;
+}
+html[data-text="xlarge"] {
+  font-size: 125%;
+}
+
+/* Modo alto contraste (preferencia por usuario): texto ≥ 7:1 (AAA), bordes oscuros, foco grueso.
+ * Además de los tokens, pisa los grises y colores de Tailwind que usan las pantallas viejas, así
+ * el modo se aplica a todo el panel sin tocar cada plantilla. */
+[data-contrast="high"] {
+  --brand-blue-text: #003a5c;
+  --brand-blue-dark: #002a42;
+  --brand-gray-600: #2b3238;
+  --brand-gray-400: #2b3238;
+  --brand-success: #0d4023;
+  --brand-warning: #4a2e00;
+  --brand-danger: #6e130d;
+  --ui-text-muted: #2b3238;
+  --ui-border: #5b6670;
+  --ui-border-strong: #231f20;
+  --ui-focus: #000000;
+  --ui-neutral: #231f20;
+  --color-stone-400: #3a434b;
+  --color-stone-500: #2b3238;
+  --color-stone-600: #231f20;
+  --color-stone-700: #231f20;
+  --color-stone-300: #5b6670;
+  --color-sky-900: #002a42;
+  --color-amber-800: #4a2e00;
+  --color-amber-900: #4a2e00;
+  --color-red-700: #6e130d;
+  --color-red-800: #6e130d;
+  --color-emerald-800: #0d4023;
+  --color-emerald-900: #0d4023;
+}
+[data-contrast="high"] :focus-visible {
+  outline: 3px solid #000 !important;
+  outline-offset: 2px;
 }

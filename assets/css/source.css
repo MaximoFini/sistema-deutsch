@@ -4,6 +4,8 @@
    adoptar después sin rehacerlos. */
 @import "../../static/brand/tokens.css";
 @import "./store.css";
+/* Panel interno (M10): componentes ui-* y esqueleto nuevo. */
+@import "./panel-ui.css";
 
 @theme inline {
   --color-brand-ink: var(--brand-ink);
@@ -16,6 +18,7 @@
   --color-brand-gray-50: var(--brand-gray-50);
   --color-brand-gray-200: var(--brand-gray-200);
   --color-brand-gray-400: var(--brand-gray-400);
+  --color-brand-gray-500: var(--brand-gray-500);
   --color-brand-gray-600: var(--brand-gray-600);
   --color-brand-gray-800: var(--brand-gray-800);
   --color-brand-success: var(--brand-success);

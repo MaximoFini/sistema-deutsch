@@ -1,0 +1,76 @@
+{% load static ui %}<!doctype html>
+<html lang="es-AR" data-ui="v2" data-contrast="{% if ui_pref.high_contrast %}high{% else %}normal{% endif %}" data-text="{{ ui_pref.text_size|default:'normal' }}" data-density="{{ ui_pref.density|default:'normal' }}">
+<head>
+  <title>{% block title %}Sistema Deutsch{% endblock %}</title>
+  {% include "ui/_head.html" %}
+  <script src="{% static 'panel/ui.js' %}" defer></script>
+</head>
+<body class="ui-body" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% block body %}
+  <a class="ui-skip" href="#contenido">Saltar al contenido</a>
+  <div class="ui-shell">
+    <header class="ui-topbar">
+      <a href="{% url 'core:home' %}" class="ui-topbar__brand" aria-label="Deutsch, ir al inicio">
+        <img src="{% static 'brand/deutsch-logo-negativo.svg' %}" alt="" class="ui-topbar__logo" width="124" height="28">
+        {% if ENVIRONMENT_NAME != "prod" %}<span class="ui-env">{{ ENVIRONMENT_NAME }}</span>{% endif %}
+      </a>
+      {% include "ui/_search.html" %}
+      <div class="ui-topbar__tools">
+        {% if perms.alerts.view_alert %}
+        <a href="{% url 'alerts:list' %}?unread=1" class="ui-topbar__bell" aria-label="Avisos">
+          {% icon "bell" %}<span hx-get="{% url 'alerts:bell' %}?formato=numero" hx-trigger="load, every 60s" hx-swap="innerHTML"></span>
+        </a>
+        {% endif %}
+        <details class="ui-usermenu" data-close-outside>
+          <summary aria-label="Menú de {{ request.user.get_short_name }}">{% icon "user" %}<span>{{ request.user.get_short_name }}</span>{% icon "chevron-down" "ui-icon ui-icon--sm" %}</summary>
+          <div class="ui-usermenu__panel">
+            <p class="ui-muted" style="padding: 0.25rem 0.5rem; font-size: var(--ui-text-sm)">{{ request.user.get_full_name }}{% if request.user.role %} · {{ request.user.role.name }}{% endif %}</p>
+            <a class="ui-menuitem" href="{% url 'accounts:preferences' %}">{% icon "settings" %}<span>Preferencias de pantalla</span></a>
+            <form method="post" action="{% url 'accounts:ui_switch' %}">{% csrf_token %}
+              <input type="hidden" name="ui_v2" value="0"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button class="ui-menuitem">{% icon "chevron-left" %}<span>Volver a la versión anterior</span></button>
+            </form>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+              <button class="ui-menuitem">{% icon "logout" %}<span>Salir</span></button>
+            </form>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <nav class="ui-sidebar" aria-label="Navegación principal">
+      {% for g in nav.groups %}
+        {% if g.items|length == 1 and g.group.key == "hoy" %}
+          {% with item=g.items.0 %}
+          <a class="ui-navitem ui-navitem--solo" href="{{ item.url }}"{% if nav.current_key == item.key %} aria-current="page"{% endif %}>{% icon item.icon %}<span>{{ item.label }}</span></a>
+          {% endwith %}
+        {% else %}
+        <details class="ui-navgroup"{% if g.is_current or not nav.current_key %} open{% endif %} data-group="{{ g.group.key }}">
+          <summary>{% icon g.group.icon "ui-icon ui-icon--sm" %}<span>{{ g.group.label }}</span>{% icon "chevron-down" "ui-icon ui-icon--sm ui-navgroup__chev" %}</summary>
+          {% for item in g.items %}
+          <a class="ui-navitem" href="{{ item.url }}"{% if nav.current_key == item.key %} aria-current="page"{% endif %}>{% icon item.icon %}<span>{{ item.label }}</span>{% if item.count_key %}<span class="ui-count" data-count="{{ item.count_key }}"></span>{% endif %}</a>
+          {% endfor %}
+        </details>
+        {% endif %}
+      {% endfor %}
+      {% if nav.has_ml_counts %}<span hidden data-ml-counters="{% url 'ml:counters' %}?formato=json"></span>{% endif %}
+    </nav>
+
+    <main class="ui-main" id="contenido" tabindex="-1">
+      <div class="ui-main__inner">
+        {% if messages %}
+        <div class="ui-messages">
+          {% for message in messages %}
+            {% if message.tags == "error" %}{% include "ui/components/alert.html" with tone="danger" text=message title="" %}
+            {% elif message.tags == "warning" %}{% include "ui/components/alert.html" with tone="warning" text=message title="" %}
+            {% else %}{% include "ui/components/alert.html" with tone="success" text=message title="" autoclose=True %}{% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+  {% endblock %}
+</body>
+</html>

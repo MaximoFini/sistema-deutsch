@@ -29,7 +29,19 @@ class AlertBellView(PanelPermissionRequiredMixin, TemplateView):
     template_name = "alerts/_bell.html"
 
     def get_context_data(self, **kwargs):
-        return {"unread": unread_count(self.request.user)}
+        user = self.request.user
+        ctx = {"unread": unread_count(user)}
+        if self.request.GET.get("formato") == "numero":
+            # Diseño nuevo (M10-05): solo el número. Rojo solo si hay un aviso CRÍTICO sin leer.
+            ctx["critical"] = AlertReceipt.objects.filter(
+                user=user, read_at__isnull=True, alert__alert_type__severity="critical"
+            ).exists()
+        return ctx
+
+    def get_template_names(self):
+        if self.request.GET.get("formato") == "numero":
+            return ["alerts/_bell_count.html"]
+        return [self.template_name]
 
 
 class AlertMarkReadView(PanelPermissionRequiredMixin, View):

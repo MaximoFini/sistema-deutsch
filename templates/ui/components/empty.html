@@ -1,0 +1,3 @@
+{% load static ui %}{% comment %}
+Estado vacío: qué pasa (title) + qué se puede hacer (text, action_label/action_href). isotipo=True usa la «D» de Deutsch.
+{% endcomment %}<div class="ui-empty">{% if isotipo %}<img src="{% static 'brand/deutsch-isotipo.svg' %}" alt="" class="ui-empty__logo">{% else %}{% icon icon|default:"inbox" "ui-icon ui-icon--lg" %}{% endif %}<p class="ui-empty__title">{{ title }}</p>{% if text %}<p class="ui-empty__text">{{ text }}</p>{% endif %}{% if action_href %}<a class="ui-btn ui-btn--secondary" href="{{ action_href }}">{{ action_label }}</a>{% endif %}</div>

@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta
 
 from django.db import connection
@@ -5,8 +6,9 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.generic import TemplateView
 
-from apps.accounts.mixins import PanelLoginRequiredMixin
+from apps.accounts.mixins import PanelLoginRequiredMixin, PanelPermissionRequiredMixin
 
+from . import search, usage
 from .models import WorkerHeartbeat
 
 HEARTBEAT_MAX_AGE = timedelta(minutes=5)
@@ -27,3 +29,123 @@ def health(request):
 
 class HomeView(PanelLoginRequiredMixin, TemplateView):
     template_name = "core/home.html"
+
+
+class SearchView(PanelLoginRequiredMixin, TemplateView):
+    """Buscador global (M10-05). Con ?fragmento=1 devuelve solo la lista para el combobox de la barra."""
+
+    template_name = "core/search.html"
+
+    def get_template_names(self):
+        if self.request.GET.get("fragmento"):
+            return ["ui/_search_results.html"]
+        return [self.template_name]
+
+    def get_context_data(self, **kwargs):
+        from .navigation import Navigation
+
+        start = time.perf_counter()
+        q = (self.request.GET.get("q") or "").strip()
+        limit = search.PER_GROUP if self.request.GET.get("fragmento") else 20
+        nav = Navigation(self.request.user, self.request.path)
+        groups = search.search(self.request.user, q, nav=nav, limit=limit)
+        total = sum(len(g.results) for g in groups)
+        too_short = len(q) < search.MIN_LENGTH
+        if not too_short:
+            # Uso del buscador (M10-01): largo de lo buscado y cantidad de resultados; nunca el texto.
+            usage.record(
+                "search",
+                self.request,
+                screen="search_bar" if self.request.GET.get("fragmento") else "search_page",
+                duration_ms=int((time.perf_counter() - start) * 1000),
+                detail=f"largo {len(q)}",
+                count=total,
+            )
+        return {"q": q, "groups": groups, "total": total, "too_short": too_short}
+
+
+class StyleGuideView(PanelLoginRequiredMixin, TemplateView):
+    """Página de estilo viva del panel (M10-04): tokens, contrastes, componentes y chips de estado."""
+
+    template_name = "core/style.html"
+
+    def get_context_data(self, **kwargs):
+        from django import forms
+
+        from apps.sales import states
+
+        from . import design
+
+        class DemoForm(forms.Form):
+            cuit = forms.CharField(label="CUIT", help_text="Sin guiones: 11 números.")
+            email = forms.EmailField(label="Email")
+
+        demo = DemoForm(data={"cuit": "20111111111", "email": "no-es-un-email"})
+        demo.is_valid()
+        tokens, high = design.read_tokens(), design.read_tokens(high_contrast=True)
+        pairs = [
+            {
+                "fg": fg,
+                "bg": bg,
+                "fg_hex": tokens[fg],
+                "bg_hex": tokens[bg],
+                "ratio": round(design.contrast(tokens[fg], tokens[bg]), 2),
+                "min": minimum,
+                "high": round(design.contrast(high.get(fg, tokens[fg]), high.get(bg, tokens[bg])), 2),
+            }
+            for fg, bg, minimum in design.CONTRAST_PAIRS
+        ]
+        chips = [
+            {
+                "status": s,
+                "label": states.label(s),
+                "tone": design.STATUS_CHIPS[s][0],
+                "icon": design.STATUS_CHIPS[s][1],
+            }
+            for s in states.LABELS
+        ]
+        return {
+            "pairs": pairs,
+            "chips": chips,
+            "tones": design.TONES,
+            "demo_form": demo,
+            "demo_columns": [
+                {"label": "Pedido", "key": "ref"},
+                {"label": "Cliente", "key": "client"},
+                {"label": "Unidades", "key": "units", "numeric": True},
+                {"label": "Total", "key": "total", "numeric": True},
+            ],
+            "demo_rows": [
+                {
+                    "id": 1,
+                    "ref": "TN-1042",
+                    "client": "Club Náutico Hacoaj",
+                    "units": 12,
+                    "total": "$ 184.300,00",
+                    "url": "#",
+                },
+                {
+                    "id": 2,
+                    "ref": "ML-2000009",
+                    "client": "Comprador de ML",
+                    "units": 1,
+                    "total": "$ 21.990,00",
+                    "url": "#",
+                },
+            ],
+            "demo_filters": [("Canal: Tiendanube", "#"), ("Estado: Nuevo", "#")],
+        }
+
+
+class UsageView(PanelPermissionRequiredMixin, TemplateView):
+    """Métricas de uso del panel (M10-01): solo administración."""
+
+    permission_required = "core.view_usage_metrics"
+    template_name = "core/usage.html"
+
+    def get_context_data(self, **kwargs):
+        try:
+            days = max(1, min(int(self.request.GET.get("dias", 30)), 365))
+        except ValueError:
+            days = 30
+        return {"m": usage.summary(days), "day_options": (7, 30, 90)}

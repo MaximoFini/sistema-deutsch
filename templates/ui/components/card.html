@@ -1,0 +1,3 @@
+{% load ui %}{% comment %}
+Ficha (detalle): cabecera con estado + siguiente paso como acción primaria. body: HTML ya armado (mark_safe en la vista).
+{% endcomment %}<section class="ui-card" aria-labelledby="{{ id|default:'card' }}-title"><header class="ui-card__head"><div class="ui-card__heading"><h2 class="ui-card__title" id="{{ id|default:'card' }}-title">{{ title }}</h2>{% if subtitle %}<p class="ui-card__subtitle">{{ subtitle }}</p>{% endif %}</div>{% if status %}{% status_chip status %}{% endif %}{% if action_href %}<a class="ui-btn ui-btn--primary" href="{{ action_href }}">{{ action_label }}</a>{% endif %}</header>{% if body %}<div class="ui-card__body">{{ body }}</div>{% endif %}</section>

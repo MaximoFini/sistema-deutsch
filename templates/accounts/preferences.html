@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Preferencias de pantalla · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-body" style="background: transparent; max-width: 40rem">
+  <h1 class="ui-h1">Preferencias de pantalla</h1>
+  <p class="ui-muted" style="margin: 0.25rem 0 1.5rem">Cambian solo cómo ves el panel vos. Se guardan en tu usuario y valen en cualquier computadora.</p>
+  {% form_errors form %}
+  <form method="post" class="ui-card" style="padding: 1.25rem">{% csrf_token %}
+    <fieldset class="ui-field">
+      <legend class="ui-label">Diseño</legend>
+      <label style="display:flex; gap:.5rem; align-items:flex-start">{{ form.ui_v2 }}<span>Usar el diseño nuevo<br><span class="ui-help">{{ form.ui_v2.help_text }}</span></span></label>
+    </fieldset>
+    <fieldset class="ui-field">
+      <legend class="ui-label">Alto contraste</legend>
+      <label style="display:flex; gap:.5rem; align-items:flex-start">{{ form.high_contrast }}<span>Activar alto contraste<br><span class="ui-help">{{ form.high_contrast.help_text }}</span></span></label>
+    </fieldset>
+    <fieldset class="ui-field">
+      <legend class="ui-label">{{ form.text_size.label|capfirst }}</legend>
+      <p class="ui-help">{{ form.text_size.help_text }}</p>
+      {% for radio in form.text_size %}<label style="display:flex; gap:.5rem; align-items:center; min-height:2rem">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}
+    </fieldset>
+    <fieldset class="ui-field">
+      <legend class="ui-label">{{ form.density.label|capfirst }}</legend>
+      <p class="ui-help">{{ form.density.help_text }}</p>
+      {% for radio in form.density %}<label style="display:flex; gap:.5rem; align-items:center; min-height:2rem">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}
+    </fieldset>
+    {% include "ui/components/button.html" with label="Guardar preferencias" variant="primary" %}
+  </form>
+</div>
+{% endblock %}

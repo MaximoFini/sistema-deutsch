@@ -19,6 +19,7 @@ STORAGES = {
     "private": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
 }
 STORE_EMAILS_ENABLED = False
+USAGE_METRICS_ENABLED = False  # M10-01: los tests que lo prueban lo prenden con la fixture settings
 STORE_INVITATIONS_ENABLED = False
 STORE_EMAIL_DRY_RUN = False
 MIDDLEWARE = [m for m in MIDDLEWARE if "whitenoise" not in m]  # noqa: F405

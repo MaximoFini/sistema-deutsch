@@ -1,0 +1,4 @@
+{% comment %}
+Indicador de carga. variant: bar (barra delgada, por defecto) | skeleton (filas fantasma). El texto se ve siempre
+(«Preparando etiquetas…»): para esperas de más de 1 s.
+{% endcomment %}<div class="ui-loading" role="status" aria-live="polite">{% if variant == "skeleton" %}<div class="ui-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>{% else %}<div class="ui-progress" aria-hidden="true"><span></span></div>{% endif %}<p class="ui-loading__text">{{ text|default:"Cargando…" }}</p></div>

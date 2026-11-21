@@ -12,6 +12,7 @@ VENDEDOR = "Vendedor"
 ROLE_PERMISSIONS: dict[str, list[str]] = {
     ADMIN: [
         "accounts.manage_users",
+        "core.view_usage_metrics",
         "audit.view_auditlog",
         "alerts.view_alert",
         "alerts.change_alerttype",
@@ -100,6 +101,7 @@ ROLE_NAMES = list(ROLE_PERMISSIONS)
 PERMISSION_LABELS: dict[str, str] = {
     "accounts.manage_users": "Administrar usuarios, roles y permisos",
     "audit.view_auditlog": "Ver la auditoría",
+    "core.view_usage_metrics": "Ver las métricas de uso del panel",
     "alerts.view_alert": "Ver avisos",
     "alerts.change_alerttype": "Configurar tipos de alerta (destinatarios y email)",
     "integrations.view_status": "Ver el estado de las integraciones",

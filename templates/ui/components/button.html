@@ -1,0 +1,5 @@
+{% load ui %}{% comment %}
+Botón. label, variant (primary|secondary|ghost|danger), href o type, icon, name/value, size (sm),
+disabled_reason (deshabilitado CON el motivo visible), confirm (texto de la consecuencia, para acciones destructivas).
+Regla: una sola acción primaria por pantalla.
+{% endcomment %}{% if href and not disabled_reason %}<a href="{{ href }}" class="ui-btn ui-btn--{{ variant|default:'secondary' }}{% if size %} ui-btn--{{ size }}{% endif %}">{% if icon %}{% icon icon %}{% endif %}<span>{{ label }}</span></a>{% else %}<button type="{{ type|default:'submit' }}" class="ui-btn ui-btn--{{ variant|default:'secondary' }}{% if size %} ui-btn--{{ size }}{% endif %}"{% if name %} name="{{ name }}" value="{{ value }}"{% endif %}{% if disabled_reason %} disabled aria-describedby="{{ id|default:'btn' }}-why"{% endif %}{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{% if icon %}{% icon icon %}{% endif %}<span>{{ label }}</span></button>{% if disabled_reason %}<span id="{{ id|default:'btn' }}-why" class="ui-help">{{ disabled_reason }}</span>{% endif %}{% endif %}

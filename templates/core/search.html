@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Buscar{% if q %}: {{ q }}{% endif %} · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-body" style="background: transparent">
+  <h1 class="ui-h1">Buscar</h1>
+  <form method="get" role="search" style="display:flex; gap:.5rem; margin:1rem 0; max-width:40rem">
+    <label for="q-page" class="sr-only">Buscar</label>
+    <input id="q-page" class="ui-input" type="search" name="q" value="{{ q }}" placeholder="Pedido, cliente, CUIT, SKU o pregunta" autofocus>
+    {% include "ui/components/button.html" with label="Buscar" variant="primary" icon="search" %}
+  </form>
+  {% if too_short %}
+    {% include "ui/components/empty.html" with icon="search" title="¿Qué buscás?" text="Escribí al menos 2 letras: número de pedido, nombre o CUIT del cliente, SKU o una palabra de la pregunta." %}
+  {% elif not groups %}
+    {% include "ui/components/empty.html" with icon="search" title="No encontramos nada" text="Probá con el número de pedido, el CUIT sin guiones o el SKU. La búsqueda solo muestra lo que tu usuario puede ver." %}
+  {% else %}
+    <div style="display:grid; gap:1rem">
+    {% for g in groups %}
+      <section class="ui-card" aria-labelledby="sg-{{ g.key }}">
+        <header class="ui-card__head"><h2 class="ui-card__title" id="sg-{{ g.key }}">{{ g.label }}</h2></header>
+        <ul class="ui-card__body" style="display:grid; gap:.5rem">
+          {% for r in g.results %}<li><a class="ui-link" href="{{ r.url }}">{{ r.title }}</a>{% if r.meta %} <span class="ui-muted">· {{ r.meta }}</span>{% endif %}</li>{% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -5,25 +5,10 @@ from apps.sales.models import Shipment
 
 register = template.Library()
 
-FAMILY_CLASSES = {
-    "flow": "bg-sky-100 text-sky-900",
-    "special": "bg-amber-100 text-amber-900",
-    "final": "bg-stone-200 text-stone-700",
-}
-
 
 @register.filter
 def status_label(status: str) -> str:
     return states.label(status)
-
-
-@register.filter
-def status_classes(status: str) -> str:
-    if status == states.DELIVERED:
-        return "bg-emerald-100 text-emerald-900"
-    if status == states.CANCELLED:
-        return "bg-red-100 text-red-800"
-    return FAMILY_CLASSES.get(states.FAMILY.get(status, "flow"), FAMILY_CLASSES["flow"])
 
 
 @register.filter

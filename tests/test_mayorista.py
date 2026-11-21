@@ -252,7 +252,10 @@ def test_t2_brand_assets_and_tokens():
     svg = (STATIC / "brand" / "deutsch-logo.svg").read_text(encoding="utf-8")
     assert svg.startswith("<svg") and "#007DC5" in svg and "<path" in svg
     tokens = dict(
-        re.findall(r"--(brand-[\w-]+):\s*(#[0-9a-fA-F]{6})", (STATIC / "brand" / "tokens.css").read_text())
+        re.findall(
+            r"--(brand-[\w-]+):\s*(#[0-9a-fA-F]{6})",
+            (STATIC / "brand" / "tokens.css").read_text(encoding="utf-8").split("[data-")[0],
+        )
     )
     assert tokens["brand-blue"].lower() == "#007dc5" and tokens["brand-ink"].lower() == "#231f20"
     # WCAG AA (4,5:1) para texto normal y botones.

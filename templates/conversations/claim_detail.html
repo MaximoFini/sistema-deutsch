@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ml orders %}
+{% load ml orders ui %}
 {% block title %}Reclamo {{ claim.external_id }} · Mercado Libre{% endblock %}
 {% block content %}
 <a href="{% url 'ml:claims' %}" class="text-sm underline">← Reclamos</a>
@@ -24,7 +24,7 @@
   <section class="rounded-lg border border-stone-200 bg-white p-4 text-sm">
     <h2 class="mb-2 font-semibold">Pedido</h2>
     {% with d=claim.document %}{% if d %}
-      <p>{% if perms.sales.view_salesdocument %}<a href="{% url 'sales:detail' d.pk %}" class="underline">{{ d.channel_reference|default:d }}</a>{% else %}{{ d.channel_reference|default:d }}{% endif %} <span class="rounded px-2 py-0.5 text-xs font-medium {{ d.status|status_classes }}">{{ d.status|status_label }}</span></p>
+      <p>{% if perms.sales.view_salesdocument %}<a href="{% url 'sales:detail' d.pk %}" class="underline">{{ d.channel_reference|default:d }}</a>{% else %}{{ d.channel_reference|default:d }}{% endif %} {% status_chip d.status historical=d.is_historical %}</p>
       <p class="text-stone-600">Comprador: {{ d.customer|default:"sin datos" }}</p>
     {% else %}<p class="text-stone-500">Venta {{ claim.order_external_id|default:"—" }}: el pedido no está en el sistema.</p>{% endif %}{% endwith %}
     <h2 class="mb-2 mt-4 font-semibold">Devolución</h2>

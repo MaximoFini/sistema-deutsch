@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load orders fulfillment %}
+{% load orders fulfillment ui %}
 {% block title %}Tanda {{ batch.number }} · Sistema Deutsch{% endblock %}
 {% block content %}
 <a href="{% url 'sales:batches' %}" class="text-sm underline">← Tandas</a>
@@ -67,7 +67,7 @@
     <div class="rounded-lg border {% if r.cancelled %}border-red-300 bg-red-50{% else %}border-stone-200 bg-white{% endif %} p-3 text-sm">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <a href="{% url 'sales:detail' o.pk %}" class="font-semibold underline">{{ o.channel_reference|default:o }}</a>
-        <span class="rounded px-2 py-0.5 text-xs font-medium {{ o.status|status_classes }}">{{ o.status|status_label }}</span>
+        {% status_chip o.status historical=o.is_historical %}
       </div>
       {% if r.cancelled %}<p class="mt-1 font-semibold text-red-800">Cancelado: devolver la mercadería a la estantería.</p>{% endif %}
       {% if r.stalled %}<p class="mt-1 rounded bg-amber-50 px-2 py-1 font-semibold text-amber-900">Frenado: «{{ o.status|status_label }}». Mientras siga así la tanda no se cierra: si no va a salir ahora, sacalo de la tanda.</p>{% endif %}

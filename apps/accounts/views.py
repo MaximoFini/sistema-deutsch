@@ -1,14 +1,16 @@
+from django import forms
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import FormView, ListView
 
 from . import services
 from .forms import UserForm
-from .mixins import PanelPermissionRequiredMixin
-from .models import User
+from .mixins import PanelLoginRequiredMixin, PanelPermissionRequiredMixin
+from .models import User, UserPreference, remember_preference
 
 # ── Login y recuperación de contraseña (públicas) ─────────────────────────────
 
@@ -112,3 +114,66 @@ class UserToggleActiveView(PanelPermissionRequiredMixin, View):
             services.set_active(actor=request.user, request=request, user=user, active=not user.is_active)
             messages.success(request, f"Usuario {user} {'reactivado' if user.is_active else 'desactivado'}.")
         return redirect("accounts:user_list")
+
+
+# ── Preferencias de pantalla y diseño nuevo (M10-04 / M10-05) ────────────────
+
+
+class PreferenceForm(forms.ModelForm):
+    class Meta:
+        model = UserPreference
+        fields = ["ui_v2", "high_contrast", "text_size", "density"]
+        widgets = {"text_size": forms.RadioSelect, "density": forms.RadioSelect}
+        help_texts = {
+            "ui_v2": "Barra lateral agrupada y buscador global. Podés volver a la versión anterior cuando quieras.",
+            "high_contrast": "Texto y bordes más oscuros (contraste 7:1). Útil con mucha luz o cansancio visual.",
+            "text_size": "Agranda todo el panel, no solo el texto.",
+            "density": "Cuánto alto tiene cada fila de las tablas.",
+        }
+
+
+def _safe_next(request, fallback="core:home"):
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
+        return target
+    return reverse(fallback)
+
+
+class PreferencesView(PanelLoginRequiredMixin, FormView):
+    """Cada usuario elige cómo ve el panel. Se guarda por usuario y se recuerda al volver a entrar."""
+
+    template_name = "accounts/preferences.html"
+    form_class = PreferenceForm
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["instance"] = UserPreference.objects.filter(user=self.request.user).first() or UserPreference(
+            user=self.request.user
+        )
+        return kwargs
+
+    def form_valid(self, form):
+        pref = form.save()
+        remember_preference(self.request.session, self.request.user, pref)
+        messages.success(self.request, "Listo, guardamos tus preferencias de pantalla.")
+        return redirect("accounts:preferences")
+
+
+class UISwitchView(PanelLoginRequiredMixin, View):
+    """Un clic para pasar al diseño nuevo o volver al anterior. Se recuerda por usuario."""
+
+    http_method_names = ["post"]
+
+    def post(self, request):
+        pref, _ = UserPreference.objects.get_or_create(user=request.user)
+        pref.ui_v2 = request.POST.get("ui_v2") == "1"
+        pref.save(update_fields=["ui_v2", "updated_at"])
+        remember_preference(request.session, request.user, pref)
+        if pref.ui_v2:
+            messages.success(
+                request,
+                "Estás usando el diseño nuevo. Si algo no te sirve, volvé desde tu nombre › «Volver a la versión anterior».",
+            )
+        else:
+            messages.success(request, "Volviste a la versión anterior del panel.")
+        return redirect(_safe_next(request))

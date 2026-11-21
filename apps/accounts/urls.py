@@ -16,4 +16,6 @@ urlpatterns = [
     path("usuarios/nuevo/", views.UserFormView.as_view(), name="user_create"),
     path("usuarios/<int:pk>/", views.UserFormView.as_view(), name="user_edit"),
     path("usuarios/<int:pk>/activo/", views.UserToggleActiveView.as_view(), name="user_toggle_active"),
+    path("preferencias/", views.PreferencesView.as_view(), name="preferences"),
+    path("diseno/", views.UISwitchView.as_view(), name="ui_switch"),
 ]

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-AR" data-contrast="{% if ui_pref.high_contrast %}high{% else %}normal{% endif %}" data-text="{{ ui_pref.text_size|default:'normal' }}" data-density="{{ ui_pref.density|default:'normal' }}">
+<head>
+  <title>{% block title %}Sistema Deutsch{% endblock %}</title>
+  {% include "ui/_head.html" %}
+</head>
+<body class="min-h-screen bg-stone-50 font-brand text-stone-900" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% block body %}
+  <header class="border-b border-stone-200 bg-white">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+      <a href="{% url 'core:home' %}" class="font-semibold tracking-tight">Deutsch</a>
+      {% if ENVIRONMENT_NAME != "prod" %}<span class="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{{ ENVIRONMENT_NAME }}</span>{% endif %}
+      <nav class="order-last flex w-full gap-4 overflow-x-auto whitespace-nowrap pb-1 text-sm md:order-none md:w-auto md:flex-1 md:flex-wrap md:overflow-visible md:whitespace-normal md:pb-0">
+        {% include "_menu.html" %}
+      </nav>
+      {% if perms.alerts.view_alert %}
+      <span hx-get="{% url 'alerts:bell' %}" hx-trigger="load, every 60s" hx-swap="innerHTML"></span>
+      {% endif %}
+      <a href="{% url 'accounts:preferences' %}" class="text-sm text-stone-600 hover:underline" title="Tus preferencias de pantalla">{{ request.user.get_short_name }}</a>
+      <form method="post" action="{% url 'accounts:ui_switch' %}">{% csrf_token %}
+        <input type="hidden" name="ui_v2" value="1"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="rounded border border-brand-blue-text px-2 py-0.5 text-sm text-brand-blue-text hover:bg-brand-water-50">Probar el diseño nuevo</button>
+      </form>
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+        <button class="text-sm text-stone-500 hover:text-stone-900">Salir</button>
+      </form>
+    </div>
+  </header>
+  <main class="mx-auto max-w-7xl px-4 py-6">
+    {% if messages %}
+      <div class="mb-4 space-y-2">
+        {% for message in messages %}
+          <div class="rounded border px-3 py-2 text-sm {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-800{% elif message.tags == 'warning' %}border-amber-200 bg-amber-50 text-amber-900{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% endblock %}
+</body>
+</html>

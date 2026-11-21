@@ -1,0 +1,13 @@
+{% load ui %}{# Buscador global (combobox ARIA 1.2). Se abre con «/» o Ctrl/⌘+K. Sin JavaScript, el formulario lleva a /buscar/. #}
+<form class="ui-search" role="search" action="{% url 'core:search' %}" method="get" data-search>
+  <label for="ui-search-input" class="sr-only">Buscar pedido, cliente, producto o pregunta</label>
+  {% icon "search" "ui-icon ui-search__icon" %}
+  <input id="ui-search-input" class="ui-search__input" type="search" name="q" autocomplete="off" spellcheck="false"
+         role="combobox" aria-expanded="false" aria-controls="ui-search-list" aria-autocomplete="list" aria-describedby="ui-search-help"
+         placeholder="Buscá pedido, cliente, SKU o pregunta (tecla /)" data-search-url="{% url 'core:search' %}">
+  <span id="ui-search-help" class="sr-only">Escribí al menos 2 letras. Con las flechas elegís un resultado y con Enter lo abrís. Escape cierra.</span>
+  <div class="ui-search__panel" data-search-panel hidden>
+    <div id="ui-search-list" role="listbox" aria-label="Resultados de la búsqueda"></div>
+  </div>
+  <span class="sr-only" aria-live="polite" data-search-status></span>
+</form>

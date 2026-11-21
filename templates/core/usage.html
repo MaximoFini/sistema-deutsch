@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Métricas de uso · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-body" style="background: transparent; display: grid; gap: 1.5rem">
+  <header style="display:flex; flex-wrap:wrap; gap:1rem; align-items:flex-end; justify-content:space-between">
+    <div>
+      <h1 class="ui-h1">Métricas de uso del panel</h1>
+      <p class="ui-muted">Últimos {{ m.days }} días · {{ m.total_events }} eventos. Sin datos personales: no se guarda quién, ni qué se buscó, ni lo que se cargó en los formularios.</p>
+    </div>
+    <nav aria-label="Período" style="display:flex; gap:.5rem">
+      {% for d in day_options %}<a class="ui-btn ui-btn--sm {% if d == m.days %}ui-btn--primary{% else %}ui-btn--ghost{% endif %}" href="?dias={{ d }}"{% if d == m.days %} aria-current="page"{% endif %}>{{ d }} días</a>{% endfor %}
+    </nav>
+  </header>
+
+  {% if not m.enabled %}
+    {% include "ui/components/alert.html" with tone="warning" title="El registro de uso está apagado." text="Se prende con USAGE_METRICS_ENABLED=True en el servidor. Lo que se ve abajo es lo que quedó de antes." %}
+  {% endif %}
+
+  <section class="ui-card" aria-labelledby="u-screens">
+    <header class="ui-card__head"><h2 class="ui-card__title" id="u-screens">Pantallas más usadas y cuánto tarda el servidor</h2></header>
+    <div class="ui-card__body">
+      {% if m.screens %}
+      <div class="ui-table-wrap"><table class="ui-table">
+        <thead><tr><th scope="col">Pantalla</th><th scope="col" class="ui-num">Veces abierta</th><th scope="col" class="ui-num">Mediana</th><th scope="col" class="ui-num">95 % de las veces, menos de</th></tr></thead>
+        <tbody>{% for s in m.screens %}<tr><td>{{ s.label }}</td><td class="ui-num">{{ s.views }}</td><td class="ui-num">{{ s.p50 }} ms</td><td class="ui-num">{% if s.p95 > 1000 %}{% chip s.p95|stringformat:"d ms" "warning" "clock" %}{% else %}{{ s.p95 }} ms{% endif %}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="ui-help" style="margin-top:.5rem">Tiempo en el servidor, sin contar la red ni el navegador. Meta de la propuesta: cambiar de pantalla en menos de 1 s.</p>
+      {% else %}{% include "ui/components/empty.html" with icon="chart" title="Todavía no hay datos" text="Se empiezan a juntar apenas alguien usa el panel con el registro prendido." %}{% endif %}
+    </div>
+  </section>
+
+  <div style="display:grid; gap:1.5rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr))">
+    <section class="ui-card" aria-labelledby="u-search">
+      <header class="ui-card__head"><h2 class="ui-card__title" id="u-search">Buscador global</h2></header>
+      <dl class="ui-card__body" style="display:grid; grid-template-columns:1fr auto; gap:.4rem 1rem">
+        <dt>Búsquedas</dt><dd class="ui-num">{{ m.search.total }}</dd>
+        <dt>Sin resultados</dt><dd class="ui-num">{{ m.search.empty }} ({{ m.search.empty_pct }} %)</dd>
+        <dt>Respuesta (mediana)</dt><dd class="ui-num">{{ m.search.p50 }} ms</dd>
+        <dt>Respuesta (95 %)</dt><dd class="ui-num">{{ m.search.p95 }} ms <span class="ui-muted">· meta ≤ 300 ms</span></dd>
+      </dl>
+    </section>
+    <section class="ui-card" aria-labelledby="u-layout">
+      <header class="ui-card__head"><h2 class="ui-card__title" id="u-layout">Diseño y roles</h2></header>
+      <div class="ui-card__body">
+        <p><strong>Pantallas abiertas por diseño:</strong> {% for k, v in m.by_layout.items %}{% if k == "v2" %}nuevo{% elif k == "v1" %}anterior{% else %}{{ k }}{% endif %} {{ v }}{% if not forloop.last %} · {% endif %}{% empty %}sin datos{% endfor %}</p>
+        <p style="margin-top:.5rem"><strong>Por rol:</strong> {% for r in m.by_role %}{{ r.role|default:"sin rol" }} {{ r.n }}{% if not forloop.last %} · {% endif %}{% empty %}sin datos{% endfor %}</p>
+        <p style="margin-top:.5rem"><strong>Errores del sistema:</strong> {{ m.server_errors }}</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="ui-card" aria-labelledby="u-forms">
+    <header class="ui-card__head"><h2 class="ui-card__title" id="u-forms">Formularios que más se rechazan</h2></header>
+    <div class="ui-card__body">
+      {% if m.form_errors %}
+      <div class="ui-table-wrap"><table class="ui-table">
+        <thead><tr><th scope="col">Pantalla</th><th scope="col">Formulario y campos con error</th><th scope="col" class="ui-num">Veces</th></tr></thead>
+        <tbody>{% for f in m.form_errors %}<tr><td>{{ f.label }}</td><td><code>{{ f.detail }}</code></td><td class="ui-num">{{ f.n }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<p class="ui-muted">Ningún formulario rechazado en el período.</p>{% endif %}
+    </div>
+  </section>
+
+  <section class="ui-card" aria-labelledby="u-alerts">
+    <header class="ui-card__head"><h2 class="ui-card__title" id="u-alerts">Avisos: cuántos se leen</h2></header>
+    <div class="ui-card__body">
+      {% if m.alerts %}
+      <div class="ui-table-wrap"><table class="ui-table">
+        <thead><tr><th scope="col">Tipo de aviso</th><th scope="col">Nivel</th><th scope="col" class="ui-num">Recibidos</th><th scope="col" class="ui-num">Leídos</th><th scope="col" class="ui-num">Leídos en 24 h</th></tr></thead>
+        <tbody>{% for a in m.alerts %}<tr><td>{{ a.alert__alert_type__name }}</td><td>{% if a.alert__alert_type__severity == "critical" %}{% chip "Crítico" "danger" "alert-triangle" %}{% elif a.alert__alert_type__severity == "warning" %}{% chip "Atención" "warning" "alert-circle" %}{% else %}{% chip "Informativo" "info" "info" %}{% endif %}</td><td class="ui-num">{{ a.received }}</td><td class="ui-num">{{ a.read }} ({{ a.read_pct }} %)</td><td class="ui-num">{{ a.read_24h }} ({{ a.read_24h_pct }} %)</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="ui-help" style="margin-top:.5rem">Un aviso que casi nadie lee es candidato a bajar de nivel o a eliminarse. Hoy el sistema sabe si un aviso se leyó, no si llevó a una acción.</p>
+      {% else %}<p class="ui-muted">No hubo avisos en el período.</p>{% endif %}
+    </div>
+  </section>
+
+  <p class="ui-help">Se guardan {{ m.retention_days }} días y después se borran solos. Detalle de qué se registra: <code>docs/ux/metricas-de-uso.md</code>.</p>
+</div>
+{% endblock %}
