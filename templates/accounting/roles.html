@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Cuentas por rol · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'accounting:accounts' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver al plan de cuentas</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Cuentas por rol</h1></div>
+<p class="ui-help">Qué cuenta usa cada asiento automático. Si falta una, el asiento queda en Pendientes.</p>
+<form method="post">{% csrf_token %}
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Rol</th><th scope="col">Descripción</th><th scope="col">Cuenta</th></tr></thead>
+<tbody>{% for r in roles %}<tr><td><code>{{ r.role }}</code></td><td>{{ r.label }}</td>
+  <td><select name="role_{{ r.pk }}" aria-label="Cuenta de {{ r.role }}"><option value="">Sin configurar</option>{% for a in accounts %}<option value="{{ a.pk }}"{% if a.pk == r.account_id %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table></div>
+<div class="ui-pagehead__actions" style="margin-top:1rem"><button class="ui-btn ui-btn--primary">Guardar</button></div>
+</form>
+{% endblock %}

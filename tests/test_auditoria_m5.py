@@ -392,7 +392,7 @@ def test_l7_unprinted_marks_in_dispatch(client, dep):
 
     def card(ref):
         start = html.index(f"<strong>{ref}</strong>")
-        return html[start : html.index("Ver pedido", start) + 300]
+        return html[start : html.index("Ver pedido", start) + 900]
 
     assert "Etiqueta sin imprimir" in card("ML-SIN")
     assert "Rótulo sin imprimir" in card("TR-SIN")

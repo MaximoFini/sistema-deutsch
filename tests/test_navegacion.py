@@ -89,8 +89,21 @@ NOT_IN_NAV = {
     "accounts:password_reset_complete",
     "accounts:preferences",
     "accounts:ui_switch",
+    "accounts:whatsnew_seen",
     "accounts:user_create",
+    "inventory:warehouse_create",  # se llega desde Depósitos
+    "catalog:product_kind",  # se llega desde la ficha del producto
+    "pricing:variant",  # se llega desde Costos y rentabilidad
+    "customers:create",  # se llega desde Ficha de clientes
+    "customers:edit",
+    "accounting:account_create",  # se llega desde Plan de cuentas
+    "accounting:account_edit",
+    "accounting:roles",  # se llega desde Plan de cuentas
+    "accounting:manual_entry",  # se llega desde Libro diario
+    "accounting:manual_entry_delete",
+    "accounting:cost_center_delete",
     "alerts:bell",
+    "alerts:report",  # se llega desde Avisos (solo administración)
     "alerts:mark_all_read",
     "ml:counters",
     "ml:questions_answered",
@@ -140,6 +153,7 @@ def legacy_links(html: str):
 @pytest.mark.django_db
 @pytest.mark.parametrize("role", [ADMIN, DEPOSITO, VENTAS, VENDEDOR])
 def test_el_menu_de_siempre_no_cambia_para_ningun_rol(client, users_by_role, role):
+    UserPreference.objects.create(user=users_by_role[role], ui_v2=False)
     client.force_login(users_by_role[role])
     html = client.get("/").content.decode()
     assert legacy_links(html) == LEGACY_MENU[role]
@@ -206,7 +220,7 @@ def test_grupos_de_la_barra_lateral_por_rol(users_by_role):
     groups = {r: [g.group.key for g in Navigation(u, "/").groups] for r, u in users_by_role.items()}
     assert groups[DEPOSITO] == ["hoy", "pedidos", "preparacion", "catalogo"]
     assert groups[VENDEDOR] == ["hoy", "pedidos", "ml", "catalogo", "mayoristas"]
-    assert groups[ADMIN][-1] == "sistema" and len(groups[ADMIN]) == 8
+    assert groups[ADMIN][-1] == "sistema" and len(groups[ADMIN]) == 9
     assert "sistema" not in groups[VENTAS]
     # «Avisos» vive en la campana, no en la barra lateral.
     admin_items = [i.key for g in Navigation(users_by_role[ADMIN], "/").groups for i in g.items]
@@ -224,6 +238,7 @@ def test_solo_quien_activa_el_interruptor_ve_el_esqueleto_nuevo(client, users_by
     assert resp.status_code == 302 and resp["Location"] == "/pedidos/"
     html = client.get("/pedidos/").content.decode()
     assert 'data-ui="v2"' in html and "ui-sidebar" in html
+    UserPreference.objects.create(user=ventas, ui_v2=False)
     client.force_login(ventas)
     html = client.get("/pedidos/").content.decode()
     assert 'data-ui="v2"' not in html and "Probar el diseño nuevo" in html

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Rubro y tipo · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{{ product.name }}</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width:36rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.rubro %}{% ui_field form.kind %}
+  <p class="ui-help">Un servicio se puede vender sin stock y no genera movimientos de stock.</p>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button></div>
+</form>
+{% endblock %}

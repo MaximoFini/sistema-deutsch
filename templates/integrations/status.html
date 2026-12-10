@@ -1,86 +1,94 @@
 {% extends "base.html" %}
-{% load integrations_tags %}
+{% load integrations_tags ui %}
 {% block title %}Integraciones · Sistema Deutsch{% endblock %}
 {% block content %}
-<h1 class="mb-1 text-xl font-semibold">Estado de las integraciones</h1>
-<p class="mb-4 text-sm text-stone-600">Regla de oro: el sistema no escribe stock ni precios en los canales. Escritura habilitada en el servidor: <strong>{{ writes_allowed_by_server|yesno:"sí,no" }}</strong>.</p>
-<div class="grid gap-4 md:grid-cols-2">
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Estado de las integraciones</h1></div>
+{% include "ui/components/help.html" with text="Cada canal muestra un semáforo con texto: Funciona, Revisar o No funciona, y debajo qué hacer. Regla de oro: el sistema no escribe stock ni precios en los canales; las escrituras están apagadas salvo que alguien las encienda a propósito." %}
+<p class="ui-muted">Escritura habilitada en el servidor: <strong>{{ writes_allowed_by_server|yesno:"sí,no" }}</strong>.</p>
+<div class="ui-split">
 {% for card in cards %}
-  <section class="rounded-lg border bg-white p-4 {% if card.stale or card.counts.failed %}border-red-300{% else %}border-stone-200{% endif %}">
-    <div class="flex items-center justify-between">
-      <h2 class="font-semibold">{{ card.channel.name }}</h2>
-      {% if not card.has_adapter %}<span class="text-xs text-stone-500">Sin conectar todavía</span>{% elif card.stale %}<span class="text-xs font-medium text-red-700">Sin sincronizar hace más de 1 h</span>{% endif %}
+  <section class="ui-panel{% if card.stale or card.counts.failed %} ui-panel--critical{% endif %}" aria-labelledby="canal-{{ card.channel.code }}">
+    <div class="ui-detailhead">
+      <h2 class="ui-panel__title" id="canal-{{ card.channel.code }}" style="margin:0">{{ card.channel.name }}</h2>
+      {% if not card.has_adapter %}{% chip "Sin conectar todavía" "neutral" "pause" %}
+      {% elif card.stale or card.counts.failed %}{% chip "No funciona bien" "danger" "alert-triangle" %}
+      {% elif not card.has_credential %}{% chip "Revisar: faltan credenciales" "warning" "alert-circle" %}
+      {% else %}{% chip "Funciona" "success" "check" %}{% endif %}
     </div>
-    <dl class="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-      <div><dt class="text-stone-500">En cola</dt><dd class="text-lg">{{ card.counts.pending }}</dd></div>
-      <div><dt class="text-stone-500">Fallidos</dt><dd class="text-lg {% if card.counts.failed %}text-red-700{% endif %}">{{ card.counts.failed }}</dd></div>
-      <div><dt class="text-stone-500">Procesados 24 h</dt><dd class="text-lg">{{ card.counts.done_24h }}</dd></div>
+    {% if card.stale %}<p><strong>Qué hacer:</strong> no se sincroniza hace más de 1 hora. {% if card.counts.failed %}Probá «Reprocesar fallidos»; si sigue, reconectá el canal.{% else %}Reconectá el canal o avisale a Kei Software.{% endif %}</p>
+    {% elif card.counts.failed %}<p><strong>Qué hacer:</strong> hay {{ card.counts.failed }} evento{{ card.counts.failed|pluralize }} fallido{{ card.counts.failed|pluralize }}. Tocá «Reprocesar fallidos» abajo.</p>
+    {% elif card.has_adapter and not card.has_credential %}<p><strong>Qué hacer:</strong> conectá el canal con el botón de abajo.</p>{% endif %}
+    <dl class="ui-kpis" style="margin-top: var(--ui-space-3)">
+      <div class="ui-kpi"><dt class="ui-kpi__label">En cola</dt><dd class="ui-kpi__value">{{ card.counts.pending }}</dd></div>
+      <div class="ui-kpi"><dt class="ui-kpi__label">Fallidos</dt><dd class="ui-kpi__value">{{ card.counts.failed }}</dd></div>
+      <div class="ui-kpi"><dt class="ui-kpi__label">Procesados en 24 h</dt><dd class="ui-kpi__value">{{ card.counts.done_24h }}</dd></div>
     </dl>
-    <p class="mt-3 text-xs text-stone-600">Última sincronización OK: {% if card.last_ok %}{{ card.last_ok.started_at|date:"d/m/Y H:i" }} ({{ card.last_ok.started_at|timesince }}){% else %}nunca{% endif %}</p>
-    {% if card.last_failed %}<p class="text-xs text-red-700">Falló la última sincronización ({{ card.last_failed.started_at|date:"d/m H:i" }}): {{ card.last_failed.error|friendly_error }}</p>{% endif %}
-    <p class="text-xs text-stone-600">Credenciales: {% if card.has_credential %}cargadas{% if card.credential_expires %}, vencen {{ card.credential_expires|date:"d/m/Y H:i" }}{% endif %}{% else %}no cargadas{% endif %}</p>
-    <div class="mt-3 flex flex-wrap gap-3 text-xs">
-      {% with s=card.switches.stock %}<span>Escritura de stock: <strong>{% if s.enabled %}encendida{% else %}apagada{% endif %}</strong></span>{% endwith %}
-      {% with s=card.switches.price %}<span>Escritura de precio: <strong>{% if s.enabled %}encendida{% else %}apagada{% endif %}</strong></span>{% endwith %}
-    </div>
+    <p class="ui-small">Última sincronización correcta: {% if card.last_ok %}{{ card.last_ok.started_at|date:"d/m/Y H:i" }} ({{ card.last_ok.started_at|timesince }}){% else %}nunca{% endif %}</p>
+    {% if card.last_failed %}<p class="ui-small">Falló la última sincronización ({{ card.last_failed.started_at|date:"d/m H:i" }}): {{ card.last_failed.error|friendly_error }}</p>{% endif %}
+    <p class="ui-small">Credenciales: {% if card.has_credential %}cargadas{% if card.credential_expires %}, vencen {{ card.credential_expires|date:"d/m/Y H:i" }}{% endif %}{% else %}no cargadas{% endif %}</p>
+    <p class="ui-small">{% with s=card.switches.stock %}Escritura de stock: <strong>{% if s.enabled %}encendida{% else %}apagada{% endif %}</strong>{% endwith %} · {% with s=card.switches.price %}Escritura de precio: <strong>{% if s.enabled %}encendida{% else %}apagada{% endif %}</strong>{% endwith %}</p>
     {% if perms.integrations.toggle_write_switch and writes_allowed_by_server %}
-    <div class="mt-2 flex gap-2 text-xs">
-      <form method="post" action="{% url 'integrations:toggle_write_switch' card.channel.code 'stock' %}">{% csrf_token %}<input type="hidden" name="enabled" value="{% if card.switches.stock.enabled %}0{% else %}1{% endif %}"><button class="underline">{% if card.switches.stock.enabled %}Apagar{% else %}Encender{% endif %} stock</button></form>
-      <form method="post" action="{% url 'integrations:toggle_write_switch' card.channel.code 'price' %}">{% csrf_token %}<input type="hidden" name="enabled" value="{% if card.switches.price.enabled %}0{% else %}1{% endif %}"><button class="underline">{% if card.switches.price.enabled %}Apagar{% else %}Encender{% endif %} precio</button></form>
+    <div class="ui-pagehead__actions">
+      <form method="post" action="{% url 'integrations:toggle_write_switch' card.channel.code 'stock' %}">{% csrf_token %}<input type="hidden" name="enabled" value="{% if card.switches.stock.enabled %}0{% else %}1{% endif %}"><button class="ui-btn ui-btn--ghost ui-btn--sm" data-confirm="{% if card.switches.stock.enabled %}Se deja de escribir stock en este canal.{% else %}El sistema va a escribir stock en el canal. ¿Seguro?{% endif %}">{% if card.switches.stock.enabled %}Apagar{% else %}Encender{% endif %} stock</button></form>
+      <form method="post" action="{% url 'integrations:toggle_write_switch' card.channel.code 'price' %}">{% csrf_token %}<input type="hidden" name="enabled" value="{% if card.switches.price.enabled %}0{% else %}1{% endif %}"><button class="ui-btn ui-btn--ghost ui-btn--sm" data-confirm="{% if card.switches.price.enabled %}Se deja de escribir precios en este canal.{% else %}El sistema va a escribir precios en el canal. ¿Seguro?{% endif %}">{% if card.switches.price.enabled %}Apagar{% else %}Encender{% endif %} precio</button></form>
     </div>
     {% endif %}
     {% if card.channel.code == "tiendanube" %}
-    <div class="mt-3 rounded bg-stone-50 p-2 text-xs">
+    <div class="ui-panel" style="background: var(--brand-gray-50)">
       {% if tn.connected %}
-        <p>Tienda <strong>{{ tn.store_id }}</strong> conectada · permisos: {{ tn.scope|default:"—" }}</p>
-        <p>Entrada de pedidos: {% if tn.mode == "webhooks" %}webhooks en tiempo real + conciliación{% else %}consulta cada {{ tn.every }} min (sin servidor público){% endif %}</p>
+        <p class="ui-small">Tienda <strong>{{ tn.store_id }}</strong> conectada · permisos: {{ tn.scope|default:"—" }}</p>
+        <p class="ui-small">Entrada de pedidos: {% if tn.mode == "webhooks" %}webhooks en tiempo real + conciliación{% else %}consulta cada {{ tn.every }} min (sin servidor público){% endif %}</p>
       {% elif not tn.configured %}
-        <p>La app de Tiendanube todavía no está configurada en el sistema. Avisale a Kei Software.</p>
+        <p class="ui-small">La app de Tiendanube todavía no está configurada en el sistema. Avisale a Kei Software.</p>
       {% else %}
-        <p>Todavía no está conectada.</p>
+        <p class="ui-small">Todavía no está conectada.</p>
       {% endif %}
-      <div class="mt-2 flex flex-wrap gap-2">
+      <div class="ui-pagehead__actions">
         {% if perms.integrations.manage_connection and tn.configured %}
-        <form method="post" action="{% url 'tiendanube:connect' %}">{% csrf_token %}<button class="rounded bg-stone-900 px-2 py-1 text-white">{% if tn.connected %}Reconectar{% else %}Conectar Tiendanube{% endif %}</button></form>
+        <form method="post" action="{% url 'tiendanube:connect' %}">{% csrf_token %}<button class="ui-btn ui-btn--secondary ui-btn--sm">{% if tn.connected %}Reconectar{% else %}Conectar Tiendanube{% endif %}</button></form>
         {% endif %}
         {% if perms.integrations.retry_event and tn.connected %}
-        <form method="post" action="{% url 'tiendanube:import' 'catalogo' %}">{% csrf_token %}<button class="underline">Importar catálogo</button></form>
-        <form method="post" action="{% url 'tiendanube:import' 'pedidos' %}">{% csrf_token %}<button class="underline">Importar pedidos (30 días)</button></form>
+        <form method="post" action="{% url 'tiendanube:import' 'catalogo' %}">{% csrf_token %}<button class="ui-btn ui-btn--ghost ui-btn--sm">Importar catálogo</button></form>
+        <form method="post" action="{% url 'tiendanube:import' 'pedidos' %}">{% csrf_token %}<button class="ui-btn ui-btn--ghost ui-btn--sm">Importar pedidos (30 días)</button></form>
         {% endif %}
       </div>
     </div>
     {% endif %}
     {% if card.channel.code == "mercadolibre" %}
-    <div class="mt-3 rounded bg-stone-50 p-2 text-xs">
+    <div class="ui-panel" style="background: var(--brand-gray-50)">
       {% if ml.connected %}
-        <p>Vendedor <strong>{{ ml.user_id }}</strong> conectado · token vence {{ ml.expires_at|date:"d/m H:i" }} (se renueva solo)</p>
-        <p>Entrada: consulta cada {{ ml.every }} min hasta tener servidor · etiquetas en {{ ml.label_format|upper }}</p>
+        <p class="ui-small">Vendedor <strong>{{ ml.user_id }}</strong> conectado · el token vence {{ ml.expires_at|date:"d/m H:i" }} (se renueva solo)</p>
+        <p class="ui-small">Entrada: consulta cada {{ ml.every }} min hasta tener servidor · etiquetas en {{ ml.label_format|upper }}</p>
       {% elif not ml.configured %}
-        <p>La app de Mercado Libre todavía no está configurada en el sistema. Avisale a Kei Software.</p>
+        <p class="ui-small">La app de Mercado Libre todavía no está configurada en el sistema. Avisale a Kei Software.</p>
       {% else %}
-        <p>Todavía no está conectada. La autorización la hace el dueño de la cuenta de Deutsch.</p>
+        <p class="ui-small">Todavía no está conectada. La autorización la hace el dueño de la cuenta de Deutsch.</p>
       {% endif %}
-      <div class="mt-2 flex flex-wrap items-start gap-2">
+      <div class="ui-pagehead__actions">
         {% if perms.integrations.manage_connection and ml.configured %}
-        <form method="post" action="{% url 'mercadolibre:connect' %}">{% csrf_token %}<button class="rounded bg-stone-900 px-2 py-1 text-white">{% if ml.connected %}Reconectar{% else %}Conectar Mercado Libre{% endif %}</button></form>
-        <form method="post" action="{% url 'mercadolibre:paste_url' %}" class="flex gap-1">{% csrf_token %}
-          <input name="return_url" placeholder="Pegá la URL de vuelta (sin servidor)" class="w-64 rounded border border-stone-300 px-2 py-1">
-          <button class="underline">Terminar conexión</button>
-        </form>
+        <form method="post" action="{% url 'mercadolibre:connect' %}">{% csrf_token %}<button class="ui-btn ui-btn--secondary ui-btn--sm">{% if ml.connected %}Reconectar{% else %}Conectar Mercado Libre{% endif %}</button></form>
         {% endif %}
         {% if perms.integrations.retry_event and ml.connected %}
-        <form method="post" action="{% url 'mercadolibre:import' 'publicaciones' %}">{% csrf_token %}<button class="underline">Importar publicaciones</button></form>
-        <form method="post" action="{% url 'mercadolibre:import' 'ventas' %}">{% csrf_token %}<button class="underline">Importar ventas (30 días)</button></form>
+        <form method="post" action="{% url 'mercadolibre:import' 'publicaciones' %}">{% csrf_token %}<button class="ui-btn ui-btn--ghost ui-btn--sm">Importar publicaciones</button></form>
+        <form method="post" action="{% url 'mercadolibre:import' 'ventas' %}">{% csrf_token %}<button class="ui-btn ui-btn--ghost ui-btn--sm">Importar ventas (30 días)</button></form>
         {% endif %}
       </div>
+      {% if perms.integrations.manage_connection and ml.configured %}
+      <details class="ui-more"><summary>Terminar la conexión con una URL (sin servidor)</summary>
+        <form method="post" action="{% url 'mercadolibre:paste_url' %}" class="ui-filterbar__main">{% csrf_token %}
+          <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">URL de vuelta</span><input name="return_url" class="ui-input"></label>
+          <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary ui-btn--sm">Terminar conexión</button></div>
+        </form>
+      </details>
+      {% endif %}
     </div>
     {% endif %}
     {% if card.errors %}
-    <details class="mt-3 text-xs"><summary class="cursor-pointer underline">Últimos errores</summary>
-      <ul class="mt-1 space-y-1">{% for e in card.errors %}<li><span class="text-stone-500">{{ e.received_at|date:"d/m H:i" }} · {{ e.topic }}</span> — {{ e.last_error|friendly_error }}</li>{% endfor %}</ul>
+    <details class="ui-more"><summary>Últimos errores ({{ card.errors|length }})</summary>
+      <ul>{% for e in card.errors %}<li class="ui-small"><span class="ui-muted">{{ e.received_at|date:"d/m H:i" }} · {{ e.topic }}</span> — {{ e.last_error|friendly_error }}</li>{% endfor %}</ul>
     </details>
     {% if perms.integrations.retry_event %}
-    <form method="post" action="{% url 'integrations:retry_failed' card.channel.code %}" class="mt-2">{% csrf_token %}<button class="rounded bg-stone-900 px-2 py-1 text-xs text-white">Reprocesar fallidos</button></form>
+    <form method="post" action="{% url 'integrations:retry_failed' card.channel.code %}">{% csrf_token %}<button class="ui-btn ui-btn--secondary ui-btn--sm">Reprocesar fallidos</button></form>
     {% endif %}
     {% endif %}
   </section>

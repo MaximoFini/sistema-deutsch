@@ -95,3 +95,82 @@ class UsageEvent(models.Model):
         verbose_name_plural = "eventos de uso"
         ordering = ["-created_at"]
         permissions = [("view_usage_metrics", "Puede ver las métricas de uso del panel")]
+
+
+class CompanySettings(models.Model):
+    """Datos de la empresa y parámetros generales (RC-01, DDEV-99). Una sola fila.
+
+    Es la única fuente de los datos fiscales y del logo: facturación, remitos, recibos y reportes los
+    leen con `apps.core.company.get_company()`, nunca copiándolos.
+    """
+
+    class VatCondition(models.TextChoices):
+        RESPONSABLE_INSCRIPTO = "RI", "Responsable Inscripto"
+        MONOTRIBUTO = "MT", "Monotributo"
+        EXENTO = "EX", "IVA Exento"
+
+    class Personeria(models.TextChoices):
+        JURIDICA = "J", "Persona jurídica"
+        FISICA = "F", "Persona humana"
+
+    class Rounding(models.TextChoices):
+        NONE = "none", "Sin redondeo"
+        CENTS_5 = "5", "A los 5 centavos"
+        CENTS_10 = "10", "A los 10 centavos"
+        PESO = "100", "Al peso"
+
+    legal_name = models.CharField("razón social", max_length=150, blank=True)
+    trade_name = models.CharField("nombre de fantasía", max_length=150, blank=True)
+    cuit = models.CharField("CUIT", max_length=11, blank=True)
+    vat_condition = models.CharField(
+        "condición frente al IVA",
+        max_length=2,
+        choices=VatCondition.choices,
+        default=VatCondition.RESPONSABLE_INSCRIPTO,
+    )
+    personeria = models.CharField(
+        "personería", max_length=1, choices=Personeria.choices, default=Personeria.JURIDICA
+    )
+    activity_start = models.DateField("inicio de actividades", null=True, blank=True)
+    iibb_number = models.CharField("Ingresos Brutos (número)", max_length=30, blank=True)
+    fiscal_street = models.CharField("domicilio fiscal", max_length=200, blank=True)
+    fiscal_city = models.CharField("localidad", max_length=100, blank=True)
+    fiscal_province = models.CharField("provincia", max_length=60, blank=True)
+    fiscal_postal_code = models.CharField("código postal", max_length=10, blank=True)
+    email = models.EmailField("email de contacto", blank=True)
+    phone = models.CharField("teléfono", max_length=40, blank=True)
+    logo = models.FileField("logo", upload_to="empresa/", blank=True)
+    default_due_days = models.PositiveSmallIntegerField(
+        "días de vencimiento de cobro por defecto", default=0, help_text="0 = contado."
+    )
+    price_decimals = models.PositiveSmallIntegerField("decimales de precio", default=2)
+    stock_decimals = models.PositiveSmallIntegerField("decimales de stock", default=0)
+    rounding = models.CharField(
+        "redondeo del total", max_length=4, choices=Rounding.choices, default=Rounding.NONE
+    )
+    price_rounding = models.PositiveIntegerField(
+        "redondeo de precios (RC-03)",
+        default=0,
+        help_text="Los precios calculados por costo y rentabilidad se redondean al múltiplo de este valor, "
+        "por ejemplo 100 deja 19.360 en 19.400. 0 = sin redondeo.",
+    )
+    updated_at = models.DateTimeField("actualizado", auto_now=True)
+
+    class Meta:
+        verbose_name = "datos de la empresa"
+        verbose_name_plural = "datos de la empresa"
+        permissions = [("change_company_settings", "Puede cambiar los datos de la empresa")]
+
+    def __str__(self) -> str:
+        return self.legal_name or "Empresa"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1  # fila única
+        super().save(*args, **kwargs)
+
+    @property
+    def fiscal_address(self) -> str:
+        parts = [self.fiscal_street, self.fiscal_city, self.fiscal_province]
+        return ", ".join(p for p in parts if p) + (
+            f" ({self.fiscal_postal_code})" if self.fiscal_postal_code else ""
+        )

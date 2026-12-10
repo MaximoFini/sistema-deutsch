@@ -2,21 +2,21 @@
 {% load orders fulfillment ui %}
 {% block title %}Tanda {{ batch.number }} · Sistema Deutsch{% endblock %}
 {% block content %}
-<a href="{% url 'sales:batches' %}" class="text-sm underline">← Tandas</a>
-<div class="mt-2 flex flex-wrap items-center gap-3">
-  <h1 class="text-xl font-semibold">Tanda {{ batch.number }}</h1>
-  {% if batch.status == "open" %}<span class="rounded bg-sky-100 px-2 py-0.5 text-sm font-medium text-sky-900">Abierta</span>{% else %}<span class="rounded bg-stone-200 px-2 py-0.5 text-sm font-medium text-stone-700">Cerrada {{ batch.closed_at|date:"d/m H:i" }}</span>{% endif %}
-  <span class="text-sm text-stone-500">Armada {{ batch.created_at|date:"d/m H:i" }} por {{ batch.created_by.get_short_name }} · {{ picking.orders|length }} pedido{{ picking.orders|length|pluralize }} · {{ picking.units|qty }} unidades</span>
+<a href="{% url 'sales:batches' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a las tandas</span></a>
+<div class="ui-detailhead">
+  <h1 class="ui-detailhead__title">Tanda {{ batch.number }}</h1>
+  {% if batch.status == "open" %}{% chip "Abierta" "info" "box" %}{% else %}{% chip "Cerrada" "neutral" "archive" %} <span class="ui-muted">{{ batch.closed_at|date:"d/m H:i" }}</span>{% endif %}
+  <span class="ui-muted">Armada {{ batch.created_at|date:"d/m H:i" }} por {{ batch.created_by.get_short_name }} · {{ picking.orders|length }} pedido{{ picking.orders|length|pluralize }} · {{ picking.units|qty }} unidades</span>
 </div>
 
-<div class="mt-4 flex flex-wrap gap-2">
-  <a href="{% url 'sales:batch_pdf' batch.number %}" target="_blank" rel="noopener" class="inline-flex min-h-[44px] items-center rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white">Imprimir hoja de control (PDF)</a>
+<div class="ui-pagehead__actions">
+  <a href="{% url 'sales:batch_pdf' batch.number %}" target="_blank" rel="noopener" class="ui-btn ui-btn--primary">{% icon "list" %}<span>Imprimir hoja de control (PDF)</span></a>
   {% if has_ml and perms.sales.change_order_status %}
   <form method="post" action="{% url 'sales:batch_labels' batch.number %}" target="_blank" onsubmit="setTimeout(function(){location.reload()},2500)">{% csrf_token %}
-    <button class="min-h-[44px] rounded border border-stone-900 px-4 py-2 text-sm font-medium">Etiquetas de Mercado Libre de la tanda</button>
+    <button class="ui-btn ui-btn--secondary">Etiquetas de Mercado Libre de la tanda</button>
   </form>
   {% endif %}
-  {% if perms.sales.change_order_status %}<a href="{% url 'sales:dispatch' %}" class="inline-flex min-h-[44px] items-center rounded border border-stone-300 px-4 py-2 text-sm">Ir a Despacho</a>{% endif %}
+  {% if perms.sales.change_order_status %}<a href="{% url 'sales:dispatch' %}" class="ui-btn ui-btn--secondary">Ir a Despacho</a>{% endif %}
 </div>
 
 {# Lista de picking en pantalla: las tildes son una ayuda visual, se guardan solo en este teléfono/navegador. #}

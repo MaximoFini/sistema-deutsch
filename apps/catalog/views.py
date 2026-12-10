@@ -14,7 +14,7 @@ from apps.pricing import services as pricing
 from apps.pricing.models import PriceList
 
 from . import channel_view, contabilium_import, linking, quality
-from .models import ContabiliumImport, ListingVariation, Variant
+from .models import ContabiliumImport, ListingVariation, Product, Rubro, Variant
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -67,10 +67,14 @@ class VariantListView(PanelPermissionRequiredMixin, ListView):
             qs = qs.exclude(Exists(linked.filter(listing__channel__code="contabilium")))
         elif filtro == "revisar":
             qs = qs.filter(needs_review=True)
+        if rubro := self.request.GET.get("rubro"):
+            qs = qs.filter(Q(product__rubro_id=rubro) | Q(product__rubro__parent_id=rubro))
         return _search(qs, self.request.GET.get("q"))
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        ctx["rubros"] = Rubro.objects.filter(is_active=True, parent__isnull=True)
+        ctx["rubro"] = self.request.GET.get("rubro", "")
         ctx["q"] = self.request.GET.get("q", "")
         ctx["filtro"] = self.request.GET.get("filtro", "")
         query = self.request.GET.copy()
@@ -128,6 +132,7 @@ class UnlinkedListView(PanelPermissionRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["canal"] = self.request.GET.get("canal", "")
+        ctx["querystring"] = _querystring(self.request)
         ctx["channels"] = Channel.objects.filter(code__in=["mercadolibre", "contabilium"])
         return ctx
 
@@ -311,7 +316,22 @@ class QualityView(PanelPermissionRequiredMixin, TemplateView):
         for i in items:
             counts.setdefault(i.code, {"label": i.title, "severity": i.severity, "count": 0})["count"] += 1
         page = _paginate(self.request, filtered, self.paginate_by)
+        groups = sorted(
+            (
+                {
+                    "code": code,
+                    "label": c["label"],
+                    "severity": c["severity"],
+                    "count": c["count"],
+                    "impact": quality.IMPACT.get(code, ("", ""))[0],
+                    "action": quality.IMPACT.get(code, ("", ""))[1],
+                }
+                for code, c in counts.items()
+            ),
+            key=lambda g: (g["severity"] != quality.CRITICAL, -g["count"]),
+        )
         return {
+            "groups": groups,
             "issues": page.object_list,
             "page_obj": page,
             "paginator": page.paginator,
@@ -323,3 +343,73 @@ class QualityView(PanelPermissionRequiredMixin, TemplateView):
             "tipo": self.request.GET.get("tipo", ""),
             "severidad": self.request.GET.get("severidad", ""),
         }
+
+
+# ── Rubros y tipo de producto (RC-03) ────────────────────────────────────────
+
+
+class RubroForm(forms.ModelForm):
+    class Meta:
+        model = Rubro
+        fields = ["name", "parent", "is_active"]
+        labels = {"name": "Nombre", "parent": "Rubro (si es subrubro)", "is_active": "Activo"}
+
+    def clean_parent(self):
+        parent = self.cleaned_data.get("parent")
+        if parent and parent.parent_id:
+            raise forms.ValidationError("Solo hay dos niveles: rubro y subrubro.")
+        if parent and self.instance.pk and parent.pk == self.instance.pk:
+            raise forms.ValidationError("Un rubro no puede ser subrubro de sí mismo.")
+        if parent and self.instance.pk and self.instance.children.exists():
+            raise forms.ValidationError("Este rubro tiene subrubros: no puede pasar a ser subrubro.")
+        return parent
+
+
+class RubroView(PanelPermissionRequiredMixin, TemplateView):
+    permission_required = "catalog.manage_rubros"
+    template_name = "catalog/rubros.html"
+
+    def get_context_data(self, form=None, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(
+            form=form or RubroForm(),
+            rubros=Rubro.objects.select_related("parent").order_by("parent__name", "name"),
+        )
+        return ctx
+
+    def post(self, request, *args, **kwargs):
+        instance = get_object_or_404(Rubro, pk=request.POST["id"]) if request.POST.get("id") else None
+        form = RubroForm(request.POST, instance=instance)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(form=form))
+        form.save()
+        messages.success(request, "Guardamos el rubro.")
+        return redirect("catalog:rubros")
+
+
+class ProductKindForm(forms.ModelForm):
+    class Meta:
+        model = Product
+        fields = ["rubro", "kind"]
+        labels = {"rubro": "Rubro o subrubro", "kind": "Tipo"}
+
+
+class ProductKindView(PanelPermissionRequiredMixin, TemplateView):
+    permission_required = "catalog.manage_rubros"
+    template_name = "catalog/product_kind.html"
+
+    def get_context_data(self, form=None, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        product = get_object_or_404(Product, pk=self.kwargs["pk"])
+        ctx.update(product=product, form=form or ProductKindForm(instance=product))
+        return ctx
+
+    def post(self, request, *args, **kwargs):
+        product = get_object_or_404(Product, pk=self.kwargs["pk"])
+        form = ProductKindForm(request.POST, instance=product)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(form=form))
+        form.save()
+        messages.success(request, "Guardamos el rubro y el tipo.")
+        variant = product.variants.first()
+        return redirect("catalog:detail", pk=variant.pk) if variant else redirect("catalog:list")

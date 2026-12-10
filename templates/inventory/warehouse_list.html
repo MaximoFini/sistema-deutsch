@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Depósitos · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Depósitos</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'inventory:warehouse_create' %}" class="ui-btn ui-btn--primary">Nuevo depósito</a></div></div>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Contacto</th><th scope="col">Estado</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for w in warehouses %}
+    <tr><td>{{ w.code }}</td>
+      <td>{{ w.name }}{% if w.is_default %} {% chip "Reservas" "info" "box" %}{% endif %}</td>
+      <td>{{ w.address }}{% if w.contact_phone %} · {{ w.contact_phone }}{% endif %}</td>
+      <td>{% if w.is_active %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Inactivo" "neutral" "dot" %}{% endif %}</td>
+      <td><a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'inventory:warehouse_edit' w.pk %}">Editar</a>
+        <form method="post" action="{% url 'inventory:warehouse_toggle' w.pk %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--sm ui-btn--ghost">{% if w.is_active %}Inactivar{% else %}Activar{% endif %}</button></form></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<p class="ui-help" style="margin-top:.75rem">El depósito de reservas es el que se usa al reservar y descontar las ventas. Un depósito con movimientos no se borra: se inactiva.</p>
+{% endblock %}

@@ -21,6 +21,40 @@ class PermissionChoiceField(forms.ModelMultipleChoiceField):
         return PERMISSION_LABELS.get(f"{obj.content_type.app_label}.{obj.codename}", obj.name)
 
 
+# Los permisos se muestran agrupados por área, con los mismos nombres que el menú.
+AREA_BY_APP = {
+    "sales": "Pedidos",
+    "fulfillment": "Preparación y envío",
+    "conversations": "Mercado Libre",
+    "catalog": "Catálogo y stock",
+    "inventory": "Catálogo y stock",
+    "pricing": "Catálogo y stock",
+    "wholesale": "Mayoristas",
+    "customers": "Mayoristas",
+    "reports": "Reportes",
+    "accounting": "Contabilidad",
+}
+AREA_ORDER = [
+    "Pedidos",
+    "Preparación y envío",
+    "Mercado Libre",
+    "Catálogo y stock",
+    "Mayoristas",
+    "Reportes",
+    "Contabilidad",
+    "Sistema",
+]
+
+
+def group_by_area(bound_field):
+    """Las casillas de un campo de permisos, agrupadas por área: [(área, [casillas])]."""
+    groups: dict[str, list] = {}
+    for checkbox in bound_field:
+        app = checkbox.data["value"].instance.content_type.app_label
+        groups.setdefault(AREA_BY_APP.get(app, "Sistema"), []).append(checkbox)
+    return [(area, groups[area]) for area in AREA_ORDER if area in groups]
+
+
 class UserForm(forms.ModelForm):
     role = forms.ModelChoiceField(
         label="Rol", queryset=Group.objects.filter(name__in=ROLE_NAMES).order_by("name"), required=True
@@ -40,7 +74,23 @@ class UserForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["full_name", "email"]
+        fields = [
+            "full_name",
+            "email",
+            "commission_pct",
+            "max_discount_pct",
+            "restricted_warehouses",
+            "two_factor_enabled",
+        ]
+        widgets = {"restricted_warehouses": forms.CheckboxSelectMultiple}
+
+    @property
+    def extra_groups(self):
+        return group_by_area(self["extra_permissions"])
+
+    @property
+    def denied_groups(self):
+        return group_by_area(self["denied_permissions"])
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -53,6 +103,20 @@ class UserForm(forms.ModelForm):
             self.fields["denied_permissions"].initial = Permission.objects.filter(
                 userpermissiondenial__user=self.instance
             )
+
+    def clean_commission_pct(self):
+        value = self.cleaned_data["commission_pct"]
+        if value is None:
+            return 0
+        if value < 0 or value > 100:
+            raise forms.ValidationError("La comisión va de 0 a 100 %.")
+        return value
+
+    def clean_max_discount_pct(self):
+        value = self.cleaned_data["max_discount_pct"]
+        if value is not None and (value < 0 or value > 100):
+            raise forms.ValidationError("El descuento máximo va de 0 a 100 %.")
+        return value
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()

@@ -1,8 +1,9 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="es-AR" data-contrast="{% if ui_pref.high_contrast %}high{% else %}normal{% endif %}" data-text="{{ ui_pref.text_size|default:'normal' }}" data-density="{{ ui_pref.density|default:'normal' }}">
 <head>
   <title>{% block title %}Sistema Deutsch{% endblock %}</title>
   {% include "ui/_head.html" %}
+  <script src="{% static 'panel/ui.js' %}" defer></script>
 </head>
 <body class="min-h-screen bg-stone-50 font-brand text-stone-900" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% block body %}

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Sin permiso · Sistema Deutsch{% endblock %}
 {% block content %}
-<h1 class="text-xl font-semibold">No tenés permiso para ver esta página</h1>
-<p class="mt-2 text-stone-600">Si creés que deberías tener acceso, pedíselo a un administrador.</p>
+<h1 class="text-xl font-semibold">Tu usuario no puede ver esta página</h1>
+<p class="mt-2 text-stone-700">Tu rol no incluye esta sección. Si la necesitás para tu trabajo, pedile a un administrador que te dé el permiso.</p>
+<p class="mt-2 text-sm text-stone-600">Si pensás que es un error, avisale a Maico con este código: <strong class="font-mono">__CODIGO__</strong></p>
 <a href="{% url 'core:home' %}" class="mt-4 inline-block text-sm underline">Volver al inicio</a>
 {% endblock %}

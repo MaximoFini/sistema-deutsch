@@ -1,39 +1,38 @@
 {% extends "base.html" %}
+{% load ui %}
 {% block title %}Clientes mayoristas · Sistema Deutsch{% endblock %}
 {% block content %}
-<h1 class="mb-3 text-xl font-semibold">Tienda mayorista</h1>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Tienda mayorista</h1></div>
 {% include "wholesale/_tabs.html" with active="customers" %}
-<div class="mb-4 flex flex-wrap items-center gap-3">
-  <div class="flex flex-wrap gap-2 text-sm">
-    {% for code, label, count in tabs %}
-      <a href="?estado={{ code }}" class="rounded-full border px-3 py-1 {% if code == status %}border-stone-900 bg-stone-900 text-white{% else %}border-stone-300 bg-white hover:bg-stone-100{% endif %}">{{ label }} ({{ count }})</a>
-    {% endfor %}
-  </div>
-  <form method="get" class="ml-auto flex gap-2">
+{% include "ui/components/help.html" with text="Los registros nuevos aparecen en «Pendientes»: abrí uno, revisá los datos y aprobalo o rechazalo con un motivo. Al aprobar, el cliente puede entrar a la tienda mayorista. Buscá por nombre, CUIT o email." %}
+<form method="get" class="ui-filterbar" aria-label="Buscar clientes">
+  <div class="ui-filterbar__main">
     <input type="hidden" name="estado" value="{{ status }}">
-    <input type="search" name="q" value="{{ q }}" placeholder="Nombre, CUIT o email" class="rounded border border-stone-300 px-3 py-1.5 text-sm">
-    <button class="rounded bg-stone-900 px-3 py-1.5 text-sm text-white">Buscar</button>
-  </form>
-</div>
-<div class="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-  <table class="w-full text-sm">
-    <thead class="bg-stone-50 text-left text-stone-600">
-      <tr><th class="px-3 py-2">Cliente</th><th class="px-3 py-2">CUIT</th><th class="px-3 py-2">Email</th><th class="px-3 py-2">Registro</th><th class="px-3 py-2">Cuenta corriente</th></tr>
-    </thead>
-    <tbody class="divide-y divide-stone-100">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Nombre, CUIT o email</span><input type="search" name="q" value="{{ q }}" class="ui-input"></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Buscar</span></button></div>
+  </div>
+</form>
+<nav class="ui-tabs" aria-label="Estado del cliente">
+  {% for code, label, count in tabs %}<a href="?estado={{ code }}" class="ui-tab"{% if code == status %} aria-current="page"{% endif %}>{{ label }} ({{ count }})</a>{% endfor %}
+</nav>
+<div class="ui-table-wrap">
+  <table class="ui-table">
+    <caption class="sr-only">Clientes mayoristas</caption>
+    <thead><tr><th scope="col">Cliente</th><th scope="col">CUIT</th><th scope="col">Email</th><th scope="col">Registro</th><th scope="col">Cuenta corriente</th></tr></thead>
+    <tbody>
       {% for a in accounts %}
-      <tr class="hover:bg-stone-50">
-        <td class="px-3 py-2"><a href="{% url 'wholesale_customers:detail' a.pk %}" class="font-medium underline">{{ a.display_name }}</a></td>
-        <td class="px-3 py-2 tabular-nums">{{ a.cuit }}</td>
-        <td class="px-3 py-2">{{ a.user.email }}</td>
-        <td class="px-3 py-2">{{ a.created_at|date:"d/m/Y H:i" }}</td>
-        <td class="px-3 py-2">{% if a.credit_enabled %}Sí{% else %}No{% endif %}</td>
+      <tr>
+        <td><a href="{% url 'wholesale_customers:detail' a.pk %}" class="ui-link ui-strong">{{ a.display_name }}</a></td>
+        <td class="ui-nowrap">{{ a.cuit }}</td>
+        <td>{{ a.user.email }}</td>
+        <td class="ui-nowrap">{{ a.created_at|date:"d/m/Y H:i" }}</td>
+        <td>{% if a.credit_enabled %}Sí{% else %}No{% endif %}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="5" class="px-3 py-6 text-center text-stone-500">{% if status == "pending" %}No hay registros pendientes.{% else %}No hay clientes en esta lista.{% endif %}</td></tr>
+      <tr><td colspan="5">{% if status == "pending" %}{% include "ui/components/empty.html" with title="No hay registros pendientes" text="Cuando un cliente se registre en la tienda, aparece acá para aprobarlo." icon="check" %}{% else %}{% include "ui/components/empty.html" with title="No hay clientes en esta lista" text="Probá con otra búsqueda." %}{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
-{% include "_pagination.html" with noun="clientes" %}
+{% include "ui/components/pagination.html" %}
 {% endblock %}

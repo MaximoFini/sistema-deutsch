@@ -4,7 +4,31 @@ from django.db import models
 from apps.core.models import TimeStampedModel
 
 
+class Rubro(TimeStampedModel):
+    """Rubro y subrubro como catálogo controlado (RC-03): dos niveles."""
+
+    name = models.CharField("nombre", max_length=100)
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children", verbose_name="rubro"
+    )
+    is_active = models.BooleanField("activo", default=True)
+
+    class Meta:
+        verbose_name = "rubro"
+        verbose_name_plural = "rubros"
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["parent", "name"], name="unique_rubro_name")]
+        permissions = [("manage_rubros", "Puede administrar los rubros y el tipo de producto")]
+
+    def __str__(self) -> str:
+        return f"{self.parent.name} › {self.name}" if self.parent_id else self.name
+
+
 class Product(TimeStampedModel):
+    class Kind(models.TextChoices):
+        PRODUCT = "product", "Producto"
+        SERVICE = "service", "Servicio (no tiene stock)"
+
     name = models.CharField("nombre", max_length=255)
     description = models.TextField("descripción", blank=True)
     brand = models.CharField("marca", max_length=100, blank=True, default="Deutsch")
@@ -12,6 +36,10 @@ class Product(TimeStampedModel):
     categories = models.JSONField("categorías", default=list, blank=True)  # nombres, desde TN
     images = models.JSONField("fotos", default=list, blank=True)  # [{url, position, alt}]
     is_active = models.BooleanField("activo", default=True)
+    kind = models.CharField("tipo", max_length=10, choices=Kind.choices, default=Kind.PRODUCT)
+    rubro = models.ForeignKey(
+        Rubro, null=True, blank=True, on_delete=models.PROTECT, related_name="products", verbose_name="rubro"
+    )
 
     class Meta:
         verbose_name = "producto"

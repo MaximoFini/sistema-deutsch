@@ -45,10 +45,10 @@
   <div class="st-card p-5 sm:p-6">
     <h2 class="mb-2 text-lg font-bold">Detalle</h2>
     <div class="overflow-x-auto">
-    <table class="st-table">
+    <table class="st-table st-table-stack">
       <thead><tr><th>Producto</th><th class="st-num">Cant.</th><th class="st-num">Precio</th><th class="st-num">Total</th></tr></thead>
       <tbody>
-        {% for line in lines %}<tr><td>{{ line.description_snapshot }}<span class="block text-xs text-brand-gray-600">{{ line.sku_snapshot }}</span></td><td class="st-num">{{ line.quantity|floatformat:0 }}</td><td class="st-num">{{ line.unit_price|money }}</td><td class="st-num">{{ line.line_total|money }}</td></tr>{% endfor %}
+        {% for line in lines %}<tr><td>{{ line.description_snapshot }}<span class="block text-xs text-brand-gray-600">{{ line.sku_snapshot }}</span></td><td class="st-num" data-label="Cant.">{{ line.quantity|floatformat:0 }}</td><td class="st-num" data-label="Precio">{{ line.unit_price|money }}</td><td class="st-num" data-label="Total">{{ line.line_total|money }}</td></tr>{% endfor %}
       </tbody>
     </table>
     </div>

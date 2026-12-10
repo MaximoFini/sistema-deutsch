@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Listas de precios · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Listas de precios</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'pricing:costs' %}" class="ui-btn ui-btn--ghost">Costos y rentabilidad</a></div></div>
+{% if price_locked %}<div class="ui-panel" role="status" style="margin-bottom:1rem"><strong>Los precios son de Contabilium.</strong> {{ locked_message }}</div>{% endif %}
+<p class="ui-help">Una lista automática toma los precios de otra lista y les suma o resta un porcentaje (por ejemplo -30 deja el 70 %). Cuando cambia la lista base, la automática se actualiza en el mismo momento.</p>
+{% for l in lists %}
+<form method="post" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:.75rem">{% csrf_token %}
+  <input type="hidden" name="price_list" value="{{ l.pk }}">
+  <strong style="min-width:10rem">{{ l.name }} <small>({{ l.code }})</small></strong>
+  <label>Lista base <select name="base_list" {% if not can_change %}disabled{% endif %}><option value="">— Carga manual —</option>{% for o in all_lists %}{% if o.pk != l.pk %}<option value="{{ o.pk }}" {% if l.base_list_id == o.pk %}selected{% endif %}>{{ o.name }}</option>{% endif %}{% endfor %}</select></label>
+  <label>Porcentaje <input name="auto_pct" value="{{ l.auto_pct|default_if_none:'' }}" size="6" {% if not can_change %}disabled{% endif %}></label>
+  {% if can_change %}<button class="ui-btn ui-btn--sm ui-btn--ghost">Guardar</button>{% endif %}
+</form>
+{% endfor %}
+{% endblock %}

@@ -551,7 +551,7 @@ def test_t10_seller_sees_wholesale_customers_and_orders(customer, malla, staff):
     doc = order_for(customer, malla)
     seller = login(staff[VENDEDOR])
     detail = seller.get(reverse("wholesale_customers:detail", args=[customer.pk])).content.decode()
-    assert doc.channel_reference in detail and "Armar un pedido en su nombre" in detail
+    assert doc.channel_reference in detail and "Armar pedido para este cliente" in detail
     assert seller.get(reverse("sales:detail", args=[doc.pk])).status_code == 200
 
 
@@ -693,7 +693,7 @@ def test_t12_resolve_with_credit_balance(customer, malla, staff):
     shortages.report(doc, {line.pk: 1}, user=staff[DEPOSITO])
     admin = login(staff[ADMIN])
     page = admin.get(reverse("wholesale_orders:shortage_resolve", args=[doc.pk])).content.decode()
-    assert "ya pagado" in page and "Saldo a favor" in page
+    assert "ya pagado" in page.lower() and "Saldo a favor" in page
     url = reverse("wholesale_orders:shortage_resolve", args=[doc.pk])
     response = admin.post(url, {f"qty_{line.pk}": "1"})
     assert response.status_code == 400 and "elegí si queda como saldo a favor" in response.content.decode()

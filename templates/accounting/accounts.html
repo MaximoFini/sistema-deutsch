@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Plan de cuentas · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Plan de cuentas</h1>
+  <div class="ui-pagehead__actions">{% if can_edit %}<a href="{% url 'accounting:roles' %}" class="ui-btn ui-btn--ghost">Cuentas por rol</a><a href="{% url 'accounting:account_create' %}" class="ui-btn ui-btn--primary">Nueva cuenta</a>{% endif %}</div></div>
+{% include "accounting/_notice.html" %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for a in accounts %}<tr><td>{{ a.code }}</td><td>{{ a.name }}</td>
+    <td>{% if a.is_postable %}Imputable{% if not a.allows_manual %} · solo automática{% endif %}{% else %}Carpeta{% endif %}</td>
+    <td>{% if a.is_active %}{% chip "Activa" "success" "check" %}{% else %}{% chip "Inactiva" "neutral" "dot" %}{% endif %}</td>
+    <td>{% if can_edit %}<a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'accounting:account_edit' a.pk %}">Editar</a>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

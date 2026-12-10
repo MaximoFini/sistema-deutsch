@@ -338,3 +338,30 @@ def test_la_preferencia_no_suma_consultas_por_pagina(client, make_user):
     with CaptureQueriesContext(connection) as ctx:
         client.get("/")
     assert not [q for q in ctx.captured_queries if "accounts_userpreference" in q["sql"]]
+
+
+# ── M10-12 (DDEV-93): tienda mayorista sobre el mismo sistema ──────────────────
+
+
+def test_tienda_y_panel_comparten_tokens_y_foco():
+    store = (Path(settings.BASE_DIR) / "assets" / "css" / "store.css").read_text(encoding="utf-8")
+    # Los bordes de campo usan el token común con contraste 3:1, no un gris propio.
+    assert "var(--brand-gray-400); border-radius" not in store
+    assert "var(--ui-border-strong)" in store
+    tokens = design.read_tokens()
+    assert design.contrast(tokens["--brand-gray-500"], "#ffffff") >= 3.0
+
+
+@pytest.mark.parametrize("name", ["login", "register", "cart"])
+def test_paginas_de_la_tienda_tienen_idioma_salto_y_main(client, name):
+    html = client.get(reverse(f"store:{name}")).content.decode()
+    if "<html" not in html:
+        pytest.skip("redirige a la entrada")
+    assert 'lang="es-AR"' in html
+    assert 'href="#contenido"' in html and 'id="contenido"' in html
+
+
+def test_guia_de_estilo_de_la_tienda_muestra_el_sistema_comun(admin_client):
+    html = admin_client.get(reverse("store:style")).content.decode()
+    assert "Sistema común con el panel" in html
+    assert "--ui-border-strong" in html

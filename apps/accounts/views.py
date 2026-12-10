@@ -7,7 +7,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import FormView, ListView
 
-from . import services
+from . import services, twofactor_views
 from .forms import UserForm
 from .mixins import PanelLoginRequiredMixin, PanelPermissionRequiredMixin
 from .models import User, UserPreference, remember_preference
@@ -19,6 +19,12 @@ class LoginView(auth_views.LoginView):
     panel_access = "public"
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
+
+    def form_valid(self, form):
+        user = form.get_user()
+        if user.two_factor_enabled:  # RC-01: la sesión se abre recién con el código del email
+            return twofactor_views.start(self.request, user, self.get_redirect_url())
+        return super().form_valid(form)
 
 
 class LogoutView(auth_views.LogoutView):
@@ -89,6 +95,12 @@ class UserFormView(PanelPermissionRequiredMixin, FormView):
             "role": data["role"],
             "extra": data["extra_permissions"],
             "denied": data["denied_permissions"],
+            "rules": {
+                "commission_pct": data["commission_pct"],
+                "max_discount_pct": data["max_discount_pct"],
+                "restricted_warehouses": data["restricted_warehouses"],
+                "two_factor_enabled": data["two_factor_enabled"],
+            },
         }
         user = self.get_object()
         if user:
@@ -122,13 +134,14 @@ class UserToggleActiveView(PanelPermissionRequiredMixin, View):
 class PreferenceForm(forms.ModelForm):
     class Meta:
         model = UserPreference
-        fields = ["ui_v2", "high_contrast", "text_size", "density"]
+        fields = ["ui_v2", "high_contrast", "text_size", "density", "shortcuts_enabled"]
         widgets = {"text_size": forms.RadioSelect, "density": forms.RadioSelect}
         help_texts = {
             "ui_v2": "Barra lateral agrupada y buscador global. Podés volver a la versión anterior cuando quieras.",
             "high_contrast": "Texto y bordes más oscuros (contraste 7:1). Útil con mucha luz o cansancio visual.",
             "text_size": "Agranda todo el panel, no solo el texto.",
             "density": "Cuánto alto tiene cada fila de las tablas.",
+            "shortcuts_enabled": "Con «?» ves la lista. Nunca se activan mientras escribís en un campo.",
         }
 
 
@@ -157,6 +170,19 @@ class PreferencesView(PanelLoginRequiredMixin, FormView):
         remember_preference(self.request.session, self.request.user, pref)
         messages.success(self.request, "Listo, guardamos tus preferencias de pantalla.")
         return redirect("accounts:preferences")
+
+
+class WhatsNewSeenView(PanelLoginRequiredMixin, View):
+    """«Entendido» en el aviso de «Qué cambió»: no se vuelve a mostrar (M10-06)."""
+
+    http_method_names = ["post"]
+
+    def post(self, request):
+        pref, _ = UserPreference.objects.get_or_create(user=request.user)
+        pref.whatsnew_seen = True
+        pref.save(update_fields=["whatsnew_seen", "updated_at"])
+        remember_preference(request.session, request.user, pref)
+        return redirect(_safe_next(request))
 
 
 class UISwitchView(PanelLoginRequiredMixin, View):

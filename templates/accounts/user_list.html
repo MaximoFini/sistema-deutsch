@@ -1,32 +1,35 @@
 {% extends "base.html" %}
+{% load ui %}
 {% block title %}Usuarios · Sistema Deutsch{% endblock %}
 {% block content %}
-<div class="mb-4 flex items-center justify-between">
-  <h1 class="text-xl font-semibold">Usuarios</h1>
-  <a href="{% url 'accounts:user_create' %}" class="rounded bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700">Nuevo usuario</a>
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Usuarios</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'accounts:user_create' %}" class="ui-btn ui-btn--primary">{% icon "plus" %}<span>Nuevo usuario</span></a></div>
 </div>
-<table class="w-full overflow-hidden rounded-lg border border-stone-200 bg-white text-sm">
-  <thead class="bg-stone-100 text-left text-stone-600">
-    <tr><th class="px-3 py-2">Nombre</th><th class="px-3 py-2">Email</th><th class="px-3 py-2">Rol</th><th class="px-3 py-2">Estado</th><th class="px-3 py-2"></th></tr>
-  </thead>
+{% include "ui/components/help.html" with text="Cada persona tiene un rol (Administrador, Depósito, Ventas o Vendedor) que define qué ve y qué puede hacer. Para cambiar el rol de alguien: tocá su nombre, elegí el rol y guardá. Si una persona necesita algo puntual, en su ficha podés sumar o quitar permisos sueltos." %}
+<div class="ui-table-wrap">
+<table class="ui-table">
+  <caption class="sr-only">Usuarios del sistema</caption>
+  <thead><tr><th scope="col">Nombre</th><th scope="col">Email</th><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
   <tbody>
   {% for u in users %}
-    <tr class="border-t border-stone-100 {% if not u.is_active %}text-stone-400{% endif %}">
-      <td class="px-3 py-2"><a href="{% url 'accounts:user_edit' u.pk %}" class="underline">{{ u.full_name }}</a></td>
-      <td class="px-3 py-2">{{ u.email }}</td>
-      <td class="px-3 py-2">{{ u.groups.all.0.name|default:"—" }}</td>
-      <td class="px-3 py-2">{% if u.is_active %}Activo{% else %}Desactivado{% endif %}</td>
-      <td class="px-3 py-2 text-right">
+    <tr{% if not u.is_active %} class="ui-muted"{% endif %}>
+      <td><a href="{% url 'accounts:user_edit' u.pk %}" class="ui-link ui-strong">{{ u.full_name }}</a></td>
+      <td>{{ u.email }}</td>
+      <td>{{ u.groups.all.0.name|default:"—" }}</td>
+      <td>{% if u.is_active %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Desactivado" "neutral" "pause" %}{% endif %}</td>
+      <td class="ui-num">
         {% if u != request.user %}
         <form method="post" action="{% url 'accounts:user_toggle_active' u.pk %}">{% csrf_token %}
-          <button class="text-xs underline">{% if u.is_active %}Desactivar{% else %}Reactivar{% endif %}</button>
+          <button class="ui-btn ui-btn--ghost ui-btn--sm"{% if u.is_active %} data-confirm="{{ u.full_name }} no va a poder entrar hasta que la reactives. Sus datos y pedidos no se tocan."{% endif %}>{% if u.is_active %}Desactivar{% else %}Reactivar{% endif %}</button>
         </form>
         {% endif %}
       </td>
     </tr>
   {% empty %}
-    <tr><td colspan="5" class="px-3 py-6 text-center text-stone-500">Todavía no hay usuarios.</td></tr>
+    <tr><td colspan="5">{% include "ui/components/empty.html" with title="Todavía no hay usuarios" %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

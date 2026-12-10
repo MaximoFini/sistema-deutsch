@@ -1,5 +1,5 @@
 {% load static ui %}<!doctype html>
-<html lang="es-AR" data-ui="v2" data-contrast="{% if ui_pref.high_contrast %}high{% else %}normal{% endif %}" data-text="{{ ui_pref.text_size|default:'normal' }}" data-density="{{ ui_pref.density|default:'normal' }}">
+<html lang="es-AR" data-ui="v2" data-contrast="{% if ui_pref.high_contrast %}high{% else %}normal{% endif %}" data-text="{{ ui_pref.text_size|default:'normal' }}" data-density="{{ ui_pref.density|default:'normal' }}" data-shortcuts="{% if ui_pref.shortcuts_enabled %}on{% else %}off{% endif %}">
 <head>
   <title>{% block title %}Sistema Deutsch{% endblock %}</title>
   {% include "ui/_head.html" %}
@@ -24,7 +24,7 @@
         <details class="ui-usermenu" data-close-outside>
           <summary aria-label="Menú de {{ request.user.get_short_name }}">{% icon "user" %}<span>{{ request.user.get_short_name }}</span>{% icon "chevron-down" "ui-icon ui-icon--sm" %}</summary>
           <div class="ui-usermenu__panel">
-            <p class="ui-muted" style="padding: 0.25rem 0.5rem; font-size: var(--ui-text-sm)">{{ request.user.get_full_name }}{% if request.user.role %} · {{ request.user.role.name }}{% endif %}</p>
+            <p class="ui-muted" style="padding: 0.25rem 0.5rem; font-size: var(--ui-text-sm)">{{ request.user.get_full_name }}{% if ui_role %} · {{ ui_role }}{% endif %}</p>
             <a class="ui-menuitem" href="{% url 'accounts:preferences' %}">{% icon "settings" %}<span>Preferencias de pantalla</span></a>
             <form method="post" action="{% url 'accounts:ui_switch' %}">{% csrf_token %}
               <input type="hidden" name="ui_v2" value="0"><input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -53,6 +53,7 @@
         </details>
         {% endif %}
       {% endfor %}
+      {% if ui_pref.shortcuts_enabled %}<button type="button" class="ui-navitem" data-open-shortcuts>{% icon "help" %}<span>Atajos de teclado <span class="ui-key">?</span></span></button>{% endif %}
       {% if nav.has_ml_counts %}<span hidden data-ml-counters="{% url 'ml:counters' %}?formato=json"></span>{% endif %}
     </nav>
 
@@ -61,16 +62,18 @@
         {% if messages %}
         <div class="ui-messages">
           {% for message in messages %}
-            {% if message.tags == "error" %}{% include "ui/components/alert.html" with tone="danger" text=message title="" %}
+            {% if message.tags == "error" %}{% include "ui/components/alert.html" with tone="danger" text=message title="" summary=forloop.first %}
             {% elif message.tags == "warning" %}{% include "ui/components/alert.html" with tone="warning" text=message title="" %}
             {% else %}{% include "ui/components/alert.html" with tone="success" text=message title="" autoclose=True %}{% endif %}
           {% endfor %}
         </div>
         {% endif %}
+        {% if not ui_pref.whatsnew_seen %}{% include "ui/_whatsnew.html" %}{% endif %}
         {% block content %}{% endblock %}
       </div>
     </main>
   </div>
   {% endblock %}
+  {% if ui_pref.shortcuts_enabled %}{% include "ui/_shortcuts.html" %}{% endif %}
 </body>
 </html>

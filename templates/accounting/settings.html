@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Fechas de cierre · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Fechas de cierre</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.restriction_date %}
+  {% ui_field form.fiscal_year_end %}
+  <p class="ui-help">Con una fecha de restricción, no se puede crear, editar ni anular nada con fecha igual o anterior. Dejala vacía para no limitar.</p>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button></div>
+</form>
+{% endblock %}

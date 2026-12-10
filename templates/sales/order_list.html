@@ -2,86 +2,123 @@
 {% load orders ui %}
 {% block title %}Pedidos · Sistema Deutsch{% endblock %}
 {% block content %}
-<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-  <h1 class="text-xl font-semibold">Pedidos</h1>
-  <div class="flex gap-3 text-sm">
-    {% if perms.sales.receive_return %}<a href="{% url 'sales:returns' %}" class="rounded border border-stone-300 px-3 py-2">Devoluciones</a>{% endif %}
-    {% if perms.sales.add_manual_order %}<a href="{% url 'sales:manual_create' %}" class="rounded bg-stone-900 px-3 py-2 text-white">Nuevo pedido manual</a>{% endif %}
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Pedidos</h1>
+  <div class="ui-pagehead__actions">
+    {% if perms.sales.receive_return %}<a href="{% url 'sales:returns' %}" class="ui-btn ui-btn--secondary">{% icon "return" %}<span>Devoluciones</span></a>{% endif %}
+    {% if can_create %}<a href="{% url 'sales:manual_create' %}" class="ui-btn ui-btn--primary">{% icon "plus" %}<span>Nuevo pedido manual</span></a>{% endif %}
   </div>
 </div>
 
-<form method="get" class="mb-4 grid grid-cols-2 gap-2 text-sm md:flex md:flex-wrap md:items-end">
-  <select name="canal" class="rounded border border-stone-300 px-2 py-2">
-    <option value="">Todos los canales</option>
-    {% for c in channels %}<option value="{{ c.code }}" {% if f.canal == c.code %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-  </select>
-  <select name="estado" class="rounded border border-stone-300 px-2 py-2">
-    <option value="">Todos los estados</option>
-    <option value="abiertos" {% if "abiertos" in estados_sel %}selected{% endif %}>Abiertos (sin despachar)</option>
-    {% for code, label in status_choices %}<option value="{{ code }}" {% if code in estados_sel %}selected{% endif %}>{{ label }}</option>{% endfor %}
-  </select>
-  <select name="cobro" class="rounded border border-stone-300 px-2 py-2">
-    <option value="">Cobrado y pendiente</option>
-    <option value="cobrado" {% if f.cobro == "cobrado" %}selected{% endif %}>Cobrado</option>
-    <option value="pendiente" {% if f.cobro == "pendiente" %}selected{% endif %}>Pendiente de cobro</option>
-  </select>
-  <input type="search" name="comprador" value="{{ f.comprador }}" placeholder="Comprador o n.º" class="rounded border border-stone-300 px-2 py-2">
-  <input type="search" name="sku" value="{{ f.sku }}" placeholder="SKU" class="rounded border border-stone-300 px-2 py-2">
-  <label class="flex flex-col text-xs text-stone-600">Desde<input type="date" name="desde" value="{{ f.desde }}" class="rounded border border-stone-300 px-2 py-1.5 text-sm text-stone-900"></label>
-  <label class="flex flex-col text-xs text-stone-600">Hasta<input type="date" name="hasta" value="{{ f.hasta }}" class="rounded border border-stone-300 px-2 py-1.5 text-sm text-stone-900"></label>
-  <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="historicos" value="1" {% if include_historical %}checked{% endif %}> Incluir históricos</label>
-  <div class="col-span-2 flex gap-2"><button class="rounded bg-stone-900 px-4 py-2 text-white">Filtrar</button><a href="{% url 'sales:list' %}" class="px-2 py-2 underline">Limpiar</a></div>
+{% include "ui/components/help.html" with text="Los pedidos más urgentes salen arriba, ordenados por el límite de despacho. Tocá el título de una columna para ordenar por ella. Con «Más filtros» buscás por canal, SKU o fechas, y «Columnas» agrega datos a la tabla. Cada filtro aplicado se saca con la x." %}
+<form method="get" class="ui-filterbar" aria-label="Filtrar pedidos">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Estado</span>
+      <select name="estado" class="ui-input">
+        <option value="">Todos los estados</option>
+        <option value="abiertos" {% if "abiertos" in estados_sel %}selected{% endif %}>Abiertos (sin despachar)</option>
+        {% for code, label in status_choices %}<option value="{{ code }}" {% if code in estados_sel %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Cobro</span>
+      <select name="cobro" class="ui-input">
+        <option value="">Cobrado y pendiente</option>
+        <option value="cobrado" {% if f.cobro == "cobrado" %}selected{% endif %}>Cobrado</option>
+        <option value="pendiente" {% if f.cobro == "pendiente" %}selected{% endif %}>Pendiente de cobro</option>
+      </select></label>
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Comprador o n.º de pedido</span>
+      <input type="search" name="comprador" value="{{ f.comprador }}" placeholder="Nombre, email o número" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Vendedor</span>
+      <select name="vendedor" class="ui-input"><option value="">Todos</option>{% for u in sellers %}<option value="{{ u.pk }}" {% if f.vendedor == u.pk|stringformat:"s" %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button></div>
+  </div>
+  <details class="ui-more"{% if more_filters_open %} open{% endif %}>
+    <summary>Más filtros</summary>
+    <div class="ui-filterbar__more">
+      <label class="ui-field ui-field--inline"><span class="ui-label">Canal</span>
+        <select name="canal" class="ui-input">
+          <option value="">Todos los canales</option>
+          {% for c in channels %}<option value="{{ c.code }}" {% if f.canal == c.code %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select></label>
+      <label class="ui-field ui-field--inline"><span class="ui-label">Límite de despacho</span>
+        <select name="limite" class="ui-input">
+          <option value="">Cualquiera</option>
+          {% for code, label in limit_choices %}<option value="{{ code }}" {% if f.limite == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+      <label class="ui-field ui-field--inline"><span class="ui-label">SKU</span><input type="search" name="sku" value="{{ f.sku }}" class="ui-input"></label>
+      <label class="ui-field ui-field--inline"><span class="ui-label">Desde</span><input type="date" name="desde" value="{{ f.desde }}" class="ui-input"></label>
+      <label class="ui-field ui-field--inline"><span class="ui-label">Hasta</span><input type="date" name="hasta" value="{{ f.hasta }}" class="ui-input"></label>
+      <label class="ui-check-row"><input type="checkbox" name="historicos" value="1" class="ui-check" {% if include_historical %}checked{% endif %}> <span>Incluir históricos</span></label>
+    </div>
+  </details>
+  {% if f.orden %}<input type="hidden" name="orden" value="{{ f.orden }}">{% endif %}{% if f.dir %}<input type="hidden" name="dir" value="{{ f.dir }}">{% endif %}
+  {% for key in f.col %}<input type="hidden" name="col" value="{{ key }}">{% endfor %}
 </form>
 
-{# Escritorio: tabla #}
-<div class="hidden overflow-x-auto md:block">
-<table class="w-full rounded-lg border border-stone-200 bg-white text-sm">
-  <thead class="bg-stone-100 text-left text-stone-600"><tr>
-    <th class="px-3 py-2">Pedido</th><th class="px-3 py-2">Fecha</th><th class="px-3 py-2">Comprador</th><th class="px-3 py-2">Productos</th>
-    <th class="px-3 py-2 text-right">Total</th><th class="px-3 py-2">Cobro</th><th class="px-3 py-2">Envío</th><th class="px-3 py-2">Límite</th><th class="px-3 py-2">Estado</th>
+{% include "ui/components/filters.html" with applied=applied clear_url=request.path %}
+
+<div class="ui-listbar">
+  <p class="ui-muted" role="status">{{ paginator.count }} pedido{{ paginator.count|pluralize }}</p>
+  <details class="ui-more ui-more--cols" data-close-outside>
+    <summary>{% icon "settings" "ui-icon ui-icon--sm" %}<span>Columnas</span></summary>
+    <form method="get" class="ui-colmenu">
+      {% for key, value in hidden_params %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <p class="ui-help">Siempre se ven: pedido, comprador, total, cobro, límite y estado.</p>
+      {% for key, title in extra_columns %}<label class="ui-check-row"><input type="checkbox" name="col" value="{{ key }}" class="ui-check" {% if key in col_keys %}checked{% endif %}> <span>{{ title }}</span></label>{% endfor %}
+      <button class="ui-btn ui-btn--secondary ui-btn--sm">Aplicar</button>
+    </form>
+  </details>
+</div>
+
+{# Escritorio: tabla. A 1024 px o menos se ven tarjetas (sin scroll horizontal). #}
+<div class="ui-table-wrap hidden lg:block">
+<table class="ui-table ui-table--orders">
+  <caption class="sr-only">Pedidos, ordenados por {% for c in cols %}{% if c.aria_sort and c.aria_sort != "none" %}{{ c.label }}{% endif %}{% endfor %}</caption>
+  <thead><tr>
+    {% for c in cols %}
+    <th scope="col"{% if c.numeric %} class="ui-num"{% endif %}{% if c.sortable %} aria-sort="{{ c.aria_sort }}"{% endif %}>
+      {% if c.sortable %}<a class="ui-sort" href="{{ c.url }}">{{ c.label }}{% if c.aria_sort == "ascending" %}<span aria-hidden="true"> ↑</span>{% elif c.aria_sort == "descending" %}<span aria-hidden="true"> ↓</span>{% endif %}</a>{% else %}{{ c.label }}{% endif %}
+    </th>
+    {% endfor %}
   </tr></thead>
   <tbody>
   {% for o in orders %}
-    <tr class="border-t border-stone-100">
-      <td class="px-3 py-2"><a href="{% url 'sales:detail' o.pk %}" class="font-medium underline">{{ o.channel_reference|default:o }}</a><div class="flex items-center gap-1 text-xs text-stone-500"><span class="inline-block h-2 w-2 rounded-full" style="background: {{ o.channel.code|channel_color }}" aria-hidden="true"></span>{{ o.channel.name }}{% if o.is_historical %} · <span class="rounded bg-stone-200 px-1 text-stone-700">histórico</span>{% endif %}</div></td>
-      <td class="whitespace-nowrap px-3 py-2">{{ o.issued_at|date:"d/m H:i" }}</td>
-      <td class="px-3 py-2">{{ o.customer|default:"—" }}</td>
-      <td class="px-3 py-2 font-mono text-xs">{{ o|lines_summary }}</td>
-      <td class="px-3 py-2 text-right tabular-nums">${{ o.total|floatformat:"2g" }}</td>
-      <td class="px-3 py-2">{% if o|is_paid %}<span class="text-emerald-700">Cobrado</span>{% else %}<span class="text-amber-700">Pendiente</span>{% endif %}</td>
-      <td class="px-3 py-2 text-xs">{{ o.ship_method|ship_label }}</td>
-      <td class="whitespace-nowrap px-3 py-2 text-xs {% if o.deadline and o.deadline <= soon and o.status in 'new preparing ready awaiting_customer' %}font-semibold text-red-700{% endif %}">{{ o.deadline|date:"d/m H:i"|default:"—" }}</td>
-      <td class="px-3 py-2">{% status_chip o.status historical=o.is_historical %}</td>
+    <tr>
+      {% for c in cols %}
+      {% if c.key == "pedido" %}<td><a href="{% url 'sales:detail' o.pk %}" class="ui-link ui-strong">{{ o.channel_reference|default:o }}</a><div class="ui-subline"><span class="ui-dot" style="background: {{ o.channel.code|channel_color }}" aria-hidden="true"></span>{{ o.channel.name }}{% if o.is_historical %} · <span class="ui-tag">histórico</span>{% endif %}</div></td>
+      {% elif c.key == "fecha" %}<td class="ui-nowrap">{{ o.issued_at|date:"d/m H:i" }}</td>
+      {% elif c.key == "comprador" %}<td>{{ o.customer|default:"—" }}</td>
+      {% elif c.key == "productos" %}<td class="ui-mono">{{ o|lines_summary }}</td>
+      {% elif c.key == "total" %}<td class="ui-num">${{ o.total|floatformat:"2g" }}</td>
+      {% elif c.key == "cobro" %}<td>{% if o|is_paid %}{% chip "Cobrado" "success" "check" %}{% else %}{% chip "Pendiente" "warning" "clock" %}{% endif %}</td>
+      {% elif c.key == "envio" %}<td>{{ o.ship_method|ship_label }}</td>
+      {% elif c.key == "limite" %}<td class="ui-nowrap">{% deadline_cell o now %}</td>
+      {% elif c.key == "estado" %}<td>{% status_chip o.status historical=o.is_historical %}</td>
+      {% endif %}
+      {% endfor %}
     </tr>
   {% empty %}
-    <tr><td colspan="9" class="px-3 py-8 text-center text-stone-500">No hay pedidos con esos filtros.</td></tr>
+    <tr><td colspan="{{ cols|length }}">{% include "ui/components/empty.html" with title="No hay pedidos con esos filtros" text="Probá sacando algún filtro o buscando por otro dato." action_label="Limpiar los filtros" action_href=request.path %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
 
-{# Celular: tarjetas #}
-<div class="grid gap-3 md:hidden">
+{# Celular y tablet: tarjetas con la misma información. #}
+<ul class="ui-cards lg:hidden">
   {% for o in orders %}
-  <a href="{% url 'sales:detail' o.pk %}" class="block rounded-lg border border-stone-200 bg-white p-3">
-    <div class="flex items-center justify-between gap-2">
-      <strong>{{ o.channel_reference|default:o }}</strong>
-      {% status_chip o.status historical=o.is_historical %}
-    </div>
-    <p class="mt-1 text-sm">{{ o.customer|default:"—" }} · ${{ o.total|floatformat:"2g" }} · {% if o|is_paid %}cobrado{% else %}<span class="text-amber-700">pendiente</span>{% endif %}</p>
-    <p class="text-xs text-stone-500"><span class="inline-block h-2 w-2 rounded-full" style="background: {{ o.channel.code|channel_color }}" aria-hidden="true"></span> {{ o.channel.name }}{% if o.is_historical %} · histórico{% endif %} · {{ o.ship_method|ship_label }} · {{ o|lines_summary }}</p>
-    {% if o.deadline %}<p class="mt-1 text-xs {% if o.deadline <= soon and o.status in 'new preparing ready awaiting_customer' %}font-semibold text-red-700{% else %}text-stone-600{% endif %}">Despachar antes de {{ o.deadline|date:"d/m H:i" }}</p>{% endif %}
-  </a>
+  <li>
+    <a href="{% url 'sales:detail' o.pk %}" class="ui-ordercard">
+      <span class="ui-ordercard__head"><strong>{{ o.channel_reference|default:o }}</strong>{% status_chip o.status historical=o.is_historical %}</span>
+      <span class="ui-ordercard__line">{{ o.customer|default:"—" }} · <span class="ui-num">${{ o.total|floatformat:"2g" }}</span></span>
+      <span class="ui-ordercard__line">{% if o|is_paid %}{% chip "Cobrado" "success" "check" %}{% else %}{% chip "Pendiente" "warning" "clock" %}{% endif %}</span>
+      <span class="ui-subline"><span class="ui-dot" style="background: {{ o.channel.code|channel_color }}" aria-hidden="true"></span>{{ o.channel.name }}{% if o.is_historical %} · histórico{% endif %} · {{ o.ship_method|ship_label }} · {{ o|lines_summary }}</span>
+      {% if o.deadline %}<span class="ui-ordercard__line">Despachar antes de {{ o.deadline|date:"d/m H:i" }} · {% deadline_cell o now %}</span>{% endif %}
+    </a>
+  </li>
   {% empty %}
-  <p class="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">No hay pedidos con esos filtros.</p>
+  <li>{% include "ui/components/empty.html" with title="No hay pedidos con esos filtros" text="Probá sacando algún filtro o buscando por otro dato." action_label="Limpiar los filtros" action_href=request.path %}</li>
   {% endfor %}
-</div>
+</ul>
 
-{% if is_paginated %}
-<div class="mt-4 flex gap-4 text-sm">
-  {% if page_obj.has_previous %}<a class="underline" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
-  <span>Página {{ page_obj.number }} de {{ paginator.num_pages }} · {{ paginator.count }} pedidos</span>
-  {% if page_obj.has_next %}<a class="underline" href="?{{ querystring }}&page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
-</div>
-{% endif %}
+{% include "ui/components/pagination.html" %}
 {% endblock %}

@@ -38,7 +38,7 @@
   .st-error { display: block; font-size: .875rem; color: var(--brand-danger); margin-top: .25rem; font-weight: 600; }
   .st-input, .st-select, .st-textarea {
     display: block; width: 100%; min-height: var(--brand-tap); padding: .5rem .75rem;
-    border: 1px solid var(--brand-gray-400); border-radius: var(--brand-radius); background: #fff;
+    border: 1px solid var(--ui-border-strong); border-radius: var(--brand-radius); background: #fff;
     font-size: 1rem; color: var(--brand-ink);
   }
   .st-input:focus, .st-select:focus, .st-textarea:focus {
@@ -71,6 +71,26 @@
   .st-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
   .st-table th { text-align: left; font-weight: 600; color: var(--brand-gray-600); border-bottom: 2px solid var(--brand-gray-200); padding: .5rem; }
   .st-table td { border-bottom: 1px solid var(--brand-gray-200); padding: .6rem .5rem; vertical-align: top; }
+  /* Celular: la tabla se apila (cada fila es una tarjeta con «Cant.», «Precio» y «Total» rotulados). */
+  @media (max-width: 40rem) {
+    .st-table-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .st-table-stack, .st-table-stack tbody, .st-table-stack tr, .st-table-stack td { display: block; width: 100%; }
+    .st-table-stack tr { border-bottom: 1px solid var(--brand-gray-200); padding: .6rem 0; }
+    .st-table-stack td { border: 0; padding: .15rem .5rem; }
+    .st-table-stack td[data-label]::before { content: attr(data-label) ": "; color: var(--brand-gray-600); font-weight: 600; }
+    .st-table-stack td.st-num { text-align: left; }
+  }
+  /* Selector de archivo: botón de tamaño táctil y texto que no se corta. */
+  .st-file { display: block; width: 100%; font-size: .95rem; }
+  .st-file::file-selector-button {
+    min-height: var(--brand-tap); margin-right: .75rem; padding: .5rem 1rem; cursor: pointer;
+    border: 1px solid var(--brand-blue-text); border-radius: var(--brand-radius);
+    background: #fff; color: var(--brand-blue-text); font-weight: 600;
+  }
+  /* Enlaces sueltos: alto táctil de al menos 24 px. */
+  .st-tap-link { display: inline-block; padding: .4rem 0; }
+  /* Enlaces del pie: objetivo de al menos 24 px de alto. */
+  .st-footer-link { display: inline-block; padding: .35rem 0; }
   .st-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* Grilla talle × color: se usa con el pulgar; la primera columna queda fija al desplazar. */
@@ -81,7 +101,7 @@
   .st-grid tbody th { position: sticky; left: 0; background: #fff; font-weight: 700; text-align: left; padding-right: .75rem; z-index: 1; }
   .st-qty {
     width: 4rem; height: 3rem; text-align: center; font-size: 1.15rem; font-weight: 600;
-    border: 1px solid var(--brand-gray-400); border-radius: var(--brand-radius); background: #fff;
+    border: 1px solid var(--ui-border-strong); border-radius: var(--brand-radius); background: #fff;
     -moz-appearance: textfield; appearance: textfield;
   }
   .st-qty::-webkit-outer-spin-button, .st-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

@@ -77,7 +77,7 @@ def advance(
     """
     cash_collected = cash_collected or set()
     if action not in ACTIONS:
-        raise DispatchError("Acción desconocida.")
+        raise DispatchError("No entendimos qué querías hacer. Recargá la página (F5) y probá de nuevo.")
     origin = ACTIONS[action][0]
     tracking = tracking or {}
     ids = sorted({int(i) for i in document_ids})

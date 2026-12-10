@@ -428,7 +428,7 @@ def test_question_inbox_red_when_old(client, users_by_role, catalog_variants, co
     make_question(qid=1, hours_ago=13)
     make_question(qid=2, hours_ago=1)
     content = client_for(client, users_by_role, VENDEDOR).get(reverse("ml:questions")).content.decode()
-    assert content.count("¿Tenés talle XL?") == 2 and "border-red-300" in content
+    assert content.count("¿Tenés talle XL?") == 2 and "ui-qitem--critical" in content
     assert "Buzo Canguro Oversize Deutsch" in content and "desconectado" not in content
 
 
@@ -690,7 +690,9 @@ def test_counters_fragment(client, users_by_role, two_threads):
     make_claim(hours=10)
     content = client_for(client, users_by_role, VENTAS).get(reverse("ml:counters")).content.decode()
     assert "Preguntas" in content and "Reclamos" in content and "Salud" in content
-    assert content.count("bg-red-600") == 3
+    assert (
+        content.count("bg-stone-700") == 3 and "bg-red" not in content
+    )  # contadores de trabajo: neutros, no rojos (M10-09)
     content = client_for(client, users_by_role, VENDEDOR).get(reverse("ml:counters")).content.decode()
     assert "Preguntas" in content and "Mensajes" in content and "Reclamos" not in content
     content = client_for(client, users_by_role, DEPOSITO).get(reverse("ml:counters")).content.decode()

@@ -1,52 +1,55 @@
 {% extends "base.html" %}
-{% load orders %}
+{% load orders ui %}
 {% block title %}Preparar · Sistema Deutsch{% endblock %}
 {% block content %}
-<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-  <div>
-    <h1 class="text-xl font-semibold">Preparar</h1>
-    <p class="text-sm text-stone-600">Pedidos nuevos para armar. Marcá los que vas a preparar y tocá «Armar tanda»: pasan a En preparación y se arma la lista de picking.</p>
-  </div>
-  {% if perms.fulfillment.view_pickbatch %}<a href="{% url 'sales:batches' %}" class="rounded border border-stone-300 px-3 py-2 text-sm">Ver tandas</a>{% endif %}
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Preparar</h1>
+  <div class="ui-pagehead__actions">{% if perms.fulfillment.view_pickbatch %}<a href="{% url 'sales:batches' %}" class="ui-btn ui-btn--secondary">{% icon "layers" %}<span>Ver tandas</span></a>{% endif %}</div>
 </div>
+{% include "ui/components/help.html" with text="Son los pedidos nuevos para armar, los más urgentes arriba (por límite de despacho). Marcá los que vas a preparar y tocá «Armar tanda»: pasan a En preparación y se arma la lista de picking." %}
 
-<form method="get" class="mb-4 grid grid-cols-2 gap-2 text-sm md:flex md:flex-wrap md:items-end">
-  <select name="canal" class="rounded border border-stone-300 px-2 py-2">
-    <option value="">Todos los canales</option>
-    {% for c in channels %}<option value="{{ c.code }}" {% if f.canal == c.code %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-  </select>
-  <select name="envio" class="rounded border border-stone-300 px-2 py-2">
-    <option value="">Todas las formas de envío</option>
-    {% for code, label in methods %}<option value="{{ code }}" {% if f.envio == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-  </select>
-  <div class="col-span-2 flex gap-2"><button class="rounded bg-stone-900 px-4 py-2 text-white">Filtrar</button><a href="{% url 'sales:prepare' %}" class="px-2 py-2 underline">Limpiar</a></div>
+<form method="get" class="ui-filterbar" aria-label="Filtrar pedidos para preparar">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Canal</span>
+      <select name="canal" class="ui-input">
+        <option value="">Todos los canales</option>
+        {% for c in channels %}<option value="{{ c.code }}" {% if f.canal == c.code %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Forma de envío</span>
+      <select name="envio" class="ui-input">
+        <option value="">Todas las formas de envío</option>
+        {% for code, label in methods %}<option value="{{ code }}" {% if f.envio == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button>{% if f.canal or f.envio %}<a href="{% url 'sales:prepare' %}" class="ui-link">Limpiar</a>{% endif %}</div>
+  </div>
 </form>
 
-{% if total %}<p class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Se muestran los primeros {{ orders|length }} de {{ total }}. Usá los filtros.</p>{% endif %}
+{% if total %}<div class="ui-alert ui-alert--warning" role="alert">{% icon "alert-circle" %}<div><p>Se muestran los primeros {{ orders|length }} de {{ total }}. Usá los filtros.</p></div></div>{% endif %}
 
 {% if orders %}
 <form method="post" id="prepare-form" class="pb-24 md:pb-0" data-max="{{ max_batch }}">{% csrf_token %}
-  <label class="mb-2 flex min-h-[44px] items-center gap-3 text-sm">
-    <input type="checkbox" id="check-all" class="h-6 w-6 accent-stone-900"> Marcar todos los que se ven ({{ orders|length }})
+  <label class="ui-check-row">
+    <input type="checkbox" id="check-all" class="ui-check"> <span>Marcar todos los que se ven ({{ orders|length }})</span>
   </label>
 
   {# Escritorio: tabla #}
-  <div class="hidden overflow-x-auto md:block">
-  <table class="w-full rounded-lg border border-stone-200 bg-white text-sm">
-    <thead class="bg-stone-100 text-left text-stone-600"><tr>
-      <th class="w-12 px-3 py-2"></th><th class="px-3 py-2">Pedido</th><th class="px-3 py-2">Envío</th><th class="px-3 py-2">Límite</th>
-      <th class="px-3 py-2">Comprador</th><th class="px-3 py-2">Productos</th><th class="px-3 py-2">Fecha</th>
+  <div class="ui-table-wrap hidden md:block">
+  <table class="ui-table">
+    <caption class="sr-only">Pedidos nuevos para preparar, ordenados por límite de despacho</caption>
+    <thead><tr>
+      <th scope="col"><span class="sr-only">Marcar</span></th><th scope="col">Pedido</th><th scope="col">Envío</th><th scope="col">Límite</th>
+      <th scope="col">Comprador</th><th scope="col">Productos</th><th scope="col">Fecha</th>
     </tr></thead>
     <tbody>
     {% for o in orders %}
-      <tr class="border-t border-stone-100">
-        <td class="px-3 py-2"><input type="checkbox" name="doc" value="{{ o.pk }}" class="pick h-6 w-6 accent-stone-900" aria-label="Preparar {{ o.channel_reference|default:o }}"></td>
-        <td class="px-3 py-2"><a href="{% url 'sales:detail' o.pk %}" class="font-medium underline">{{ o.channel_reference|default:o }}</a><div class="text-xs text-stone-500">{{ o.channel.name }}</div></td>
-        <td class="px-3 py-2 text-xs">{{ o.ship_method|ship_label }}</td>
-        <td class="whitespace-nowrap px-3 py-2 text-xs {% if o.deadline and o.deadline <= soon %}font-semibold text-red-700{% endif %}">{{ o.deadline|date:"d/m H:i"|default:"—" }}</td>
-        <td class="px-3 py-2">{{ o.customer|default:"—" }}</td>
-        <td class="px-3 py-2 font-mono text-xs">{{ o|lines_summary }}</td>
-        <td class="whitespace-nowrap px-3 py-2 text-xs">{{ o.issued_at|date:"d/m H:i" }}</td>
+      <tr>
+        <td><input type="checkbox" name="doc" value="{{ o.pk }}" class="pick ui-check" aria-label="Preparar {{ o.channel_reference|default:o }}"></td>
+        <td><a href="{% url 'sales:detail' o.pk %}" class="ui-link ui-strong">{{ o.channel_reference|default:o }}</a><div class="ui-subline">{{ o.channel.name }}</div></td>
+        <td>{{ o.ship_method|ship_label }}</td>
+        <td class="ui-nowrap">{% deadline_cell o now %}</td>
+        <td>{{ o.customer|default:"—" }}</td>
+        <td class="ui-mono">{{ o|lines_summary }}</td>
+        <td class="ui-nowrap">{{ o.issued_at|date:"d/m H:i" }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -54,24 +57,24 @@
   </div>
 
   {# Celular: tarjetas con casilla grande #}
-  <div class="grid gap-3 md:hidden">
+  <div class="ui-cards md:hidden">
     {% for o in orders %}
-    <label class="flex gap-3 rounded-lg border border-stone-200 bg-white p-3">
-      <input type="checkbox" name="doc" value="{{ o.pk }}" class="pick mt-1 h-7 w-7 shrink-0 accent-stone-900">
-      <span class="block min-w-0 flex-1">
-        <span class="flex items-center justify-between gap-2"><strong>{{ o.channel_reference|default:o }}</strong><span class="text-xs text-stone-500">{{ o.channel.name }}</span></span>
-        <span class="block text-sm">{{ o.customer|default:"—" }}</span>
-        <span class="block text-xs text-stone-600">{{ o.ship_method|ship_label }} · {{ o|lines_summary }}</span>
-        {% if o.deadline %}<span class="mt-1 block text-xs {% if o.deadline <= soon %}font-semibold text-red-700{% else %}text-stone-600{% endif %}">Despachar antes de {{ o.deadline|date:"d/m H:i" }}</span>{% endif %}
+    <label class="ui-ordercard" style="flex-direction:row;gap:var(--ui-space-3)">
+      <input type="checkbox" name="doc" value="{{ o.pk }}" class="pick ui-check">
+      <span style="flex:1;min-width:0">
+        <span class="ui-ordercard__head"><strong>{{ o.channel_reference|default:o }}</strong><span class="ui-muted ui-small">{{ o.channel.name }}</span></span>
+        <span style="display:block">{{ o.customer|default:"—" }}</span>
+        <span class="ui-muted ui-small" style="display:block">{{ o.ship_method|ship_label }} · {{ o|lines_summary }}</span>
+        {% if o.deadline %}<span class="ui-small" style="display:block">Despachar antes de {{ o.deadline|date:"d/m H:i" }} · {% deadline_cell o now %}</span>{% endif %}
       </span>
     </label>
     {% endfor %}
   </div>
 
   <div class="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white p-3 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0">
-    <button id="prepare-submit" class="min-h-[48px] w-full rounded bg-stone-900 px-6 py-3 font-medium text-white disabled:opacity-60 md:w-auto">Armar tanda (<span id="pick-count">0</span>)</button>
-    <p id="pick-max" class="mt-1 hidden text-sm font-semibold text-red-700" role="alert">Máximo {{ max_batch }} por tanda. Desmarcá algunos.</p>
-    <p class="mt-1 hidden text-xs text-stone-500 md:block">Hasta {{ max_batch }} pedidos por tanda.</p>
+    <button id="prepare-submit" class="ui-btn ui-btn--primary ui-btn--lg disabled:opacity-60">{% icon "layers" %}<span>Armar tanda (<span id="pick-count">0</span>)</span></button>
+    <p id="pick-max" class="ui-error hidden" role="alert">Máximo {{ max_batch }} por tanda. Desmarcá algunos.</p>
+    <p class="ui-help hidden md:block">Hasta {{ max_batch }} pedidos por tanda. Al armarla, los pedidos pasan a En preparación.</p>
   </div>
 </form>
 <script>
@@ -112,6 +115,6 @@
 })();
 </script>
 {% else %}
-<p class="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">No hay pedidos nuevos para preparar{% if f.canal or f.envio %} con esos filtros{% endif %}.</p>
+{% include "ui/components/empty.html" with title="No hay pedidos nuevos para preparar" text="Cuando entre un pedido nuevo con el pago confirmado, aparece acá." icon="check" %}
 {% endif %}
 {% endblock %}

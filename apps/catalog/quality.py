@@ -26,6 +26,25 @@ LABELS = {
     "unlinked": "Publicación o código sin vincular",
     "stock_diff": "Stock distinto entre canales",
 }
+# Qué rompe cada problema y qué hacer: sirve para ordenar por impacto, no solo por cantidad.
+IMPACT = {
+    "no_sku": (
+        "No se puede cruzar con el stock ni el pedido.",
+        "Cargale el SKU en Mercado Libre o Tiendanube.",
+    ),
+    "dup_sku": ("El stock de dos productos se mezcla.", "Dejá un solo producto por SKU en el origen."),
+    "price_zero": ("Se vende gratis o no se puede vender.", "Corregí el precio en el canal de origen."),
+    "stock_diff": ("Se puede vender lo que no hay.", "Revisá cuál canal está desactualizado."),
+    "unlinked": ("No baja el stock cuando se vende.", "Vinculalo desde «Productos sin vincular»."),
+    "price_suspicious": ("Puede haber un error de tipeo en el precio.", "Compará con la lista de precios."),
+    "missing_in_ml": ("Se pierden ventas en Mercado Libre.", "Publicalo en Mercado Libre si corresponde."),
+    "no_photo": ("Vende menos y Mercado Libre puede pausarlo.", "Subí al menos una foto."),
+    "no_weight": ("El envío se cotiza mal.", "Cargá el peso en la ficha."),
+    "no_dimensions": ("El envío se cotiza mal.", "Cargá las medidas en la ficha."),
+    "no_barcode": ("No se puede escanear al preparar.", "Cargá el código de barras."),
+}
+# Orden de atención: lo que más duele primero (los críticos y, dentro de cada nivel, los más frecuentes).
+
 SEVERITY = {
     "no_sku": CRITICAL,
     "dup_sku": CRITICAL,

@@ -19,6 +19,27 @@ ACTIONS: dict[str, str] = {
     "catalog.link_changed": "Vínculo de catálogo cambiado",
     "catalog.contabilium_imported": "Archivo de Contabilium importado",
     "alert_type.updated": "Tipo de alerta editado",
+    # RC-01 · empresa y usuarios
+    "company.updated": "Datos de la empresa editados",
+    "company.vat_condition_changed": "Condición frente al IVA cambiada",
+    "user.two_factor_changed": "Verificación en dos pasos cambiada",
+    # RC-03 · precios, costos y clientes
+    "pricing.variant_changed": "Costo, rentabilidad o precio editados",
+    "pricing.list_changed": "Lista de precios editada",
+    "pricing.mass_update": "Aumento masivo de precios o costos",
+    "customer.updated": "Ficha de cliente editada",
+    "customer.created": "Cliente creado",
+    # RC-02 · contabilidad
+    "accounting.manual_entry_created": "Asiento manual cargado",
+    "accounting.manual_entry_deleted": "Asiento manual borrado",
+    "accounting.reprocessed": "Asientos pendientes reprocesados",
+    "accounting.settings_changed": "Fechas contables cambiadas",
+    "accounting.cost_center_changed": "Centro de costo editado",
+    "accounting.account_changed": "Plan de cuentas o cuentas por rol editados",
+    # RC-13 · inventario
+    "stock.adjusted": "Stock ajustado",
+    "stock.transferred": "Stock transferido entre depósitos",
+    "warehouse.updated": "Depósito editado",
     # M4 · pedidos
     "order.status_changed": "Cambio de estado de pedido",
     "order.manual_created": "Pedido manual creado",

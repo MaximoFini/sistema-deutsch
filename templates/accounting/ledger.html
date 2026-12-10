@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Libro diario · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Libro diario</h1>
+  <div class="ui-pagehead__actions">{% if perms.accounting.add_manual_entry %}<a href="{% url 'accounting:manual_entry' %}" class="ui-btn ui-btn--primary">Nuevo asiento manual</a>{% endif %}</div></div>
+{% include "accounting/_notice.html" %}
+<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+  <label>Desde <input type="date" name="desde" value="{{ filters.desde }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ filters.hasta }}"></label>
+  <label>Leyenda <input type="search" name="q" value="{{ filters.q }}"></label>
+  <button class="ui-btn ui-btn--ghost">Filtrar</button>
+</form>
+{% for e in page %}
+<div class="ui-panel" style="margin-bottom:.75rem">
+  <div style="display:flex;justify-content:space-between;gap:1rem"><strong>#{{ e.pk }} · {{ e.date|date:"d/m/Y" }} · {{ e.description }}</strong>
+    <span>{% if e.status == "reversed" %}{% chip "Revertido" "neutral" "dot" %}{% elif e.is_manual %}{% chip "Manual" "info" "dot" %}{% else %}{% chip "Automático" "success" "check" %}{% endif %}
+    {% if e.is_manual and perms.accounting.delete_manual_entry %}<form method="post" action="{% url 'accounting:manual_entry_delete' e.pk %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--sm ui-btn--ghost">Borrar</button></form>{% endif %}</span></div>
+  <table class="ui-table"><thead><tr><th scope="col">Cuenta</th><th scope="col">Centro</th><th scope="col" style="text-align:right">Debe</th><th scope="col" style="text-align:right">Haber</th></tr></thead>
+  <tbody>{% for l in e.lines.all %}<tr><td>{{ l.account }}</td><td>{{ l.cost_center|default:"" }}</td><td style="text-align:right">{% if l.debit %}{{ l.debit }}{% endif %}</td><td style="text-align:right">{% if l.credit %}{{ l.credit }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% empty %}<p class="ui-help">Todavía no hay asientos.</p>{% endfor %}
+{% if page.has_other_pages %}<p>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&desde={{ filters.desde }}&hasta={{ filters.hasta }}&q={{ filters.q }}">‹ Anterior</a>{% endif %} Página {{ page.number }} de {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}&desde={{ filters.desde }}&hasta={{ filters.hasta }}&q={{ filters.q }}">Siguiente ›</a>{% endif %}</p>{% endif %}
+{% endblock %}

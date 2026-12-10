@@ -1,4 +1,4 @@
 {% load ui %}{# Grupo «Mercado Libre» del menú de siempre. Se dibuja sin números al cargar la página y el fragmento /ml/contadores/ lo reemplaza con los contadores cada 60 s. Los ítems salen de apps/core/navigation.py. #}
 <span class="text-xs uppercase tracking-wide text-stone-400">Mercado Libre</span>
-{% for item in nav.legacy_ml %}<a href="{{ item.url }}" class="hover:underline">{{ item.legacy_label }}{% if item.count_key %}{% with n=counts|get_item:item.count_key %}{% if n %} <span class="rounded-full bg-red-600 px-1.5 text-xs text-white">{{ n }}</span>{% endif %}{% endwith %}{% endif %}</a>
+{% for item in nav.legacy_ml %}<a href="{{ item.url }}" class="hover:underline">{{ item.legacy_label }}{% if item.count_key %}{% with n=counts|get_item:item.count_key %}{% if n %} <span class="rounded-full bg-stone-700 px-1.5 text-xs text-white">{{ n }}</span>{% endif %}{% endwith %}{% endif %}</a>
 {% endfor %}

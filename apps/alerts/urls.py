@@ -8,4 +8,6 @@ urlpatterns = [
     path("campana/", views.AlertBellView.as_view(), name="bell"),
     path("leidas/", views.AlertMarkReadView.as_view(), name="mark_all_read"),
     path("<int:pk>/leida/", views.AlertMarkReadView.as_view(), name="mark_read"),
+    path("<int:pk>/ver/", views.AlertOpenView.as_view(), name="open"),
+    path("reporte/", views.AlertReportView.as_view(), name="report"),
 ]

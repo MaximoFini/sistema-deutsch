@@ -10,7 +10,7 @@ from apps.alerts import services as alerts
 from apps.audit import services as audit
 
 from .models import SalesDocument, Shipment
-from .signals import order_status_changed
+from .signals import order_placed, order_status_changed
 
 NEW, PREPARING, READY = "new", "preparing", "ready"
 DISPATCHED, READY_FOR_PICKUP, DELIVERED = "dispatched", "ready_for_pickup", "delivered"
@@ -119,6 +119,50 @@ def allowed_transitions(doc: SalesDocument, user=None) -> list[str]:
     return sorted(targets, key=order.index)
 
 
+# Siguiente paso destacado en la ficha (M10-08): por estado, los destinos que pueden ser «lo que sigue»,
+# del más probable al menos. Cancelar nunca es el siguiente paso. Esperando cliente/pago no tienen uno
+# solo correcto: el sistema no adivina, ofrece todas las opciones como secundarias.
+NEXT_STEP: dict[str, list[str]] = {
+    NEW: [PREPARING],
+    PREPARING: [READY],
+    READY: [DISPATCHED, READY_FOR_PICKUP],
+    DISPATCHED: [DELIVERED],
+    READY_FOR_PICKUP: [DELIVERED],
+}
+NEXT_STEP_BUTTON = {
+    PREPARING: "Empezar a preparar",
+    READY: "Marcar como listo",
+    DISPATCHED: "Marcar como despachado",
+    READY_FOR_PICKUP: "Marcar listo para retirar",
+    DELIVERED: "Marcar como entregado",
+}
+
+
+def consequence(doc: SalesDocument, to: str) -> str:
+    """Qué pasa al confirmar un cambio, para mostrarlo ANTES de confirmar (acciones difíciles de deshacer)."""
+    if to == CANCELLED:
+        return "Se cancela el pedido y no se puede deshacer."
+    if doc.channel.code == "tiendanube" and to in TN_EFFECTS:
+        return "Se avisa a Tiendanube y el cliente recibe el aviso."
+    if to == AWAITING_CUSTOMER:
+        return "El pedido queda frenado hasta que el cliente responda."
+    return ""
+
+
+def next_step(doc: SalesDocument, user=None, allowed: list[str] | None = None) -> str | None:
+    """El destino que la ficha destaca como botón principal, o None si no hay uno claro.
+
+    `allowed` evita volver a calcular los destinos si la vista ya los tiene."""
+    if allowed is None:
+        allowed = allowed_transitions(doc, user)
+    if doc.status == CLAIM:
+        return allowed[0] if len(allowed) == 1 else None
+    for candidate in NEXT_STEP.get(doc.status, []):
+        if candidate in allowed:
+            return candidate
+    return None
+
+
 def change_status(
     doc: SalesDocument,
     to: str,
@@ -132,7 +176,7 @@ def change_status(
 ) -> bool:
     """Cambia el estado. Devuelve True si cambió. Lanza TransitionNotAllowed si no se permite."""
     if to not in LABELS:
-        raise TransitionNotAllowed(f"Estado desconocido: {to}")
+        raise TransitionNotAllowed("No reconocemos ese estado. Recargá la página y probá de nuevo.")
     with transaction.atomic():
         doc = SalesDocument.objects.select_for_update().select_related("channel").get(pk=doc.pk)
         if doc.is_historical:
@@ -148,9 +192,11 @@ def change_status(
             if to not in allowed_transitions(doc, user):
                 if to == CANCELLED and not cancellable_here(doc):
                     raise TransitionNotAllowed(
-                        f"Los pedidos de {doc.channel.name} se cancelan en el canal; el sistema lo refleja solo."
+                        f"Los pedidos de {doc.channel.name} se cancelan en el canal; cancelalo ahí y el sistema lo refleja solo."
                     )
-                raise TransitionNotAllowed(f"No se puede pasar de «{label(current)}» a «{label(to)}».")
+                raise TransitionNotAllowed(
+                    f"No se puede pasar de «{label(current)}» a «{label(to)}». Mirá las opciones disponibles en la ficha del pedido."
+                )
         if to == CLAIM:
             doc.status_before_claim = current
         doc.status = to
@@ -247,6 +293,7 @@ def emit_new_order(doc: SalesDocument) -> None:
         return
     ref = doc.channel_reference or str(doc)
     doc_id = doc.pk
+    transaction.on_commit(lambda: order_placed.send(sender=SalesDocument, document=doc))
     transaction.on_commit(
         lambda: alerts.emit(
             "orders.new",

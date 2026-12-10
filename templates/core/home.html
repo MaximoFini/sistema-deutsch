@@ -1,5 +1,39 @@
 {% extends "base.html" %}
+{% load ui %}
+{% block title %}Hoy · Sistema Deutsch{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-semibold">Hola, {{ request.user.get_short_name }}</h1>
-<p class="mt-2 text-stone-600">Centro de pedidos Deutsch. Los módulos de pedidos, catálogo y preparación se suman en las próximas etapas.</p>
+<header class="ui-hoy__head">
+  <div>
+    <p class="ui-hoy__role">{{ home.title }}</p>
+    <h1 class="ui-hoy__title">Hola, {{ request.user.get_short_name }}</h1>
+    <p class="ui-muted">{{ home.intro }}</p>
+  </div>
+  {% if home.action %}<a class="ui-btn ui-btn--primary ui-btn--lg" href="{{ home.action.url }}">{% icon home.action.icon %}<span>{{ home.action.label }}</span></a>{% endif %}
+</header>
+
+{% include "ui/components/help.html" with text="Cada tarjeta es una tarea con su cantidad. Tocala para ir a la lista ya filtrada. Las tarjetas con borde rojo tienen algo vencido; el resto es trabajo normal del día. El botón de arriba es lo primero que conviene hacer." %}
+{% if home.all_clear %}
+<div class="ui-hoy__clear" role="status">{% icon "check" "ui-icon ui-icon--lg" %}<div><p class="ui-hoy__clear-title">Todo al día.</p><p class="ui-muted">No hay nada pendiente en tus tarjetas. Si querés, revisá los pedidos o el catálogo.</p></div></div>
+{% endif %}
+
+{% if home.cards %}
+<ul class="ui-hoy__grid" aria-label="Lo que hay para hacer hoy">
+  {% for c in home.cards %}
+  <li>
+    <a class="ui-hoy__card ui-hoy__card--{{ c.tone }}{% if c.is_empty %} ui-hoy__card--empty{% endif %}" href="{{ c.url }}">
+      <span class="ui-hoy__cardhead">{% icon c.icon %}<span class="ui-hoy__cardtitle">{{ c.title }}</span>{% if c.tone == "critical" %}<span class="ui-hoy__flag ui-hoy__flag--critical">{% icon "alert-triangle" "ui-icon ui-icon--sm" %}<span>Vencido</span></span>{% elif c.tone == "attention" %}<span class="ui-hoy__flag ui-hoy__flag--attention">{% icon "alert-circle" "ui-icon ui-icon--sm" %}<span>Para hoy</span></span>{% endif %}</span>
+      {% if c.count is not None %}
+        <span class="ui-hoy__count">{{ c.count }}</span>
+        {% if c.is_empty %}<span class="ui-hoy__hint">{{ c.empty }}</span>{% elif c.hint %}<span class="ui-hoy__hint">{{ c.hint }}</span>{% endif %}
+      {% else %}
+        <span class="ui-hoy__text">{{ c.text }}</span>
+      {% endif %}
+      <span class="ui-hoy__go">{% if c.count is None %}Ver el resumen{% elif c.is_empty %}Ver la lista{% else %}Ver y resolver{% endif %}{% icon "arrow-right" "ui-icon ui-icon--sm" %}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{% include "ui/components/empty.html" with title="Todavía no tenés tarjetas en el inicio" text="Tu usuario no tiene permisos para las secciones de trabajo. Pedile a un administrador que revise tus permisos." %}
+{% endif %}
 {% endblock %}

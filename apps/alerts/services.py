@@ -48,3 +48,33 @@ def emit(code: str, title: str, body: str = "", link_url: str = "", dedupe_key: 
 
 def unread_count(user) -> int:
     return AlertReceipt.objects.filter(user=user, read_at__isnull=True).count()
+
+
+def badge_count(user) -> int:
+    """Lo que cuenta la campana: solo avisos críticos o de atención sin leer. Los informativos no suman."""
+    return (
+        AlertReceipt.objects.filter(user=user, read_at__isnull=True)
+        .exclude(alert__alert_type__severity=AlertType.Severity.INFO)
+        .count()
+    )
+
+
+def has_critical_unread(user) -> bool:
+    return AlertReceipt.objects.filter(
+        user=user, read_at__isnull=True, alert__alert_type__severity=AlertType.Severity.CRITICAL
+    ).exists()
+
+
+def group_unread(receipts) -> list[dict]:
+    """Agrupa los avisos sin leer por tipo («8 preguntas sin responder»), el más grave primero."""
+    order = {AlertType.Severity.CRITICAL: 0, AlertType.Severity.WARNING: 1, AlertType.Severity.INFO: 2}
+    groups: dict[int, dict] = {}
+    for receipt in receipts:  # ya vienen del más nuevo al más viejo
+        alert_type = receipt.alert.alert_type
+        group = groups.setdefault(
+            alert_type.pk, {"type": alert_type, "items": [], "level": alert_type.severity}
+        )
+        group["items"].append(receipt)
+    return sorted(
+        groups.values(), key=lambda g: (order.get(g["level"], 3), -g["items"][0].alert.created_at.timestamp())
+    )

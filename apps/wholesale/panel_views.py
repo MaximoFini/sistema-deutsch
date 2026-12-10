@@ -160,7 +160,9 @@ class CustomerActionView(PanelPermissionRequiredMixin, View):
                     else "Deshabilitamos la cuenta corriente.",
                 )
             else:
-                messages.error(request, "Acción desconocida.")
+                messages.error(
+                    request, "No entendimos qué querías hacer. Recargá la página (F5) y probá de nuevo."
+                )
         except accounts.AccountError as exc:
             messages.error(request, str(exc))
         return redirect("wholesale_customers:detail", pk=pk)
@@ -276,7 +278,9 @@ class InvitationSendView(PanelPermissionRequiredMixin, View):
         elif scope in ("unsent", "not_entered"):
             targets = invitations.accounts_for(scope)
         else:
-            messages.error(request, "Acción desconocida.")
+            messages.error(
+                request, "No entendimos qué querías hacer. Recargá la página (F5) y probá de nuevo."
+            )
             return redirect("wholesale_customers:invitations")
         try:
             result = invitations.send_invitations(targets, request.user, request=request)

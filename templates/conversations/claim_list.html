@@ -1,29 +1,33 @@
 {% extends "base.html" %}
-{% load ml %}
+{% load ml ui %}
 {% block title %}Reclamos · Mercado Libre{% endblock %}
 {% block content %}
-<h1 class="text-xl font-semibold">Reclamos de Mercado Libre</h1>
-<p class="mb-3 text-sm text-stone-600">Se responden en Mercado Libre. Acá ves cuáles vencen primero: el sistema avisa 24 h y 4 h antes del plazo.</p>
-<div class="mb-4 flex flex-wrap gap-2 text-sm">
-  <a href="{% url 'ml:claims' %}" class="rounded-full border px-3 py-1.5 {% if not closed %}bg-stone-900 text-white{% endif %}">Abiertos</a>
-  <a href="?estado=cerrados" class="rounded-full border px-3 py-1.5 {% if closed %}bg-stone-900 text-white{% endif %}">Cerrados (últimos 90 días)</a>
-</div>
-<div class="grid gap-3">
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Reclamos de Mercado Libre</h1></div>
+{% include "ui/components/help.html" with text="Los reclamos se responden en Mercado Libre. Acá ves cuáles vencen primero: arriba los que necesitan tu respuesta. El sistema avisa 24 h y 4 h antes del plazo." %}
+<nav class="ui-tabs" aria-label="Estado de los reclamos">
+  <a href="{% url 'ml:claims' %}" class="ui-tab"{% if not closed %} aria-current="page"{% endif %}>Abiertos</a>
+  <a href="?estado=cerrados" class="ui-tab"{% if closed %} aria-current="page"{% endif %}>Cerrados (últimos 90 días)</a>
+</nav>
+<ul class="ui-queue">
   {% for c in claims %}
-  <a href="{% url 'ml:claim_detail' c.pk %}" class="block rounded-lg border bg-white p-3 text-sm hover:border-stone-400 {% if not closed and c.action_required and c.due_date and c.due_date < soon %}border-red-300{% else %}border-stone-200{% endif %}">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <strong>{{ c.claim_type|claim_type|default:"Reclamo" }} · {{ c.reason|claim_reason|default:"sin motivo" }}</strong>
-      {% if closed %}<span class="rounded bg-stone-200 px-2 py-0.5 text-xs">{{ c.status|claim_status }}</span>
-      {% elif c.action_required %}<span class="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">Requiere tu respuesta</span>
-      {% else %}<span class="rounded bg-stone-100 px-2 py-0.5 text-xs">Esperando al comprador o a ML</span>{% endif %}
-    </div>
-    <p class="mt-1 text-stone-600">{% if c.document %}{{ c.document.channel_reference|default:c.document }} · {{ c.document.customer|default:"comprador sin datos" }}{% else %}Venta {{ c.order_external_id|default:"—" }} (pedido no encontrado){% endif %}</p>
-    {% if not closed %}<p class="mt-1 {% if c.due_date and c.due_date < soon %}font-semibold text-red-700{% else %}text-stone-600{% endif %}">{{ c.due_date|remaining }}{% if c.due_date %} ({{ c.due_date|date:"d/m H:i" }}){% endif %}</p>{% endif %}
-    {% if c.return_status %}<p class="mt-1 text-xs text-stone-600">Devolución: {{ c.return_status|return_status }}</p>{% endif %}
-  </a>
+  <li>
+    <a href="{% url 'ml:claim_detail' c.pk %}" class="ui-qitem{% if not closed and c.action_required and c.due_date and c.due_date < soon %} ui-qitem--critical{% endif %}">
+      <span class="ui-qitem__body">
+        <span class="ui-qitem__title">{{ c.claim_type|claim_type|default:"Reclamo" }} · {{ c.reason|claim_reason|default:"sin motivo" }}</span>
+        <span class="ui-qitem__meta">{% if c.document %}{{ c.document.channel_reference|default:c.document }} · {{ c.document.customer|default:"comprador sin datos" }}{% else %}Venta {{ c.order_external_id|default:"—" }} (pedido no encontrado){% endif %}</span>
+        {% if c.return_status %}<span class="ui-qitem__meta">Devolución: {{ c.return_status|return_status }}</span>{% endif %}
+        <span class="ui-qitem__meta">
+          {% if closed %}{% chip c.status|claim_status "neutral" "archive" %}
+          {% elif c.action_required %}{% chip "Requiere tu respuesta" "danger" "alert-triangle" %}
+          {% else %}{% chip "Esperando al comprador o a ML" "neutral" "clock" %}{% endif %}
+        </span>
+      </span>
+      {% if not closed %}<span class="ui-age{% if c.due_date and c.due_date < soon %} ui-age--critical{% endif %}">{{ c.due_date|remaining }}{% if c.due_date %}<br><span class="ui-muted ui-small">{{ c.due_date|date:"d/m H:i" }}</span>{% endif %}</span>{% endif %}
+    </a>
+  </li>
   {% empty %}
-  <p class="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">{% if closed %}No hay reclamos cerrados en los últimos 90 días.{% else %}No hay reclamos abiertos.{% endif %}</p>
+  <li>{% if closed %}{% include "ui/components/empty.html" with title="No hay reclamos cerrados en los últimos 90 días" icon="archive" %}{% else %}{% include "ui/components/empty.html" with title="No hay reclamos abiertos" icon="check" text="Cuando haya un reclamo nuevo, aparece acá." %}{% endif %}</li>
   {% endfor %}
-</div>
-{% include "_pagination.html" with noun="reclamos" %}
+</ul>
+{% include "ui/components/pagination.html" %}
 {% endblock %}

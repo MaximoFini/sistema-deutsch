@@ -1,0 +1,22 @@
+{% load ui %}
+{% if stock_notice %}{% include "ui/components/alert.html" with tone="warning" title="El stock se corrige en Contabilium." text="Por ahora esta pantalla muestra la vista previa pero no aplica cambios. Se habilita cuando el sistema pase a ser el dueño del stock." %}{% endif %}
+{% if form.non_field_errors %}{% form_errors form %}{% endif %}
+<form method="post" enctype="multipart/form-data" class="ui-panel ui-stack" style="max-width: 46rem">{% csrf_token %}
+  {% if form.warehouse %}{% ui_field form.warehouse %}{% ui_field form.mode %}{% endif %}
+  {% if form.origin %}{% ui_field form.origin %}{% ui_field form.destination %}{% endif %}
+  {% ui_field form.lines %}
+  {% ui_field form.csv_file %}
+  {% ui_field form.reference %}
+  {% ui_field form.notes %}
+  {% if rows %}
+  <div class="ui-table-wrap"><table class="ui-table">
+    <thead><tr><th scope="col">Fila</th><th scope="col">SKU</th><th scope="col" class="ui-num">Cantidad</th><th scope="col">Resultado</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.sku }}</td><td class="ui-num">{{ r.quantity }}</td><td>{% if r.error %}{% chip r.error "danger" "alert" %}{% else %}{% chip "OK" "success" "check" %}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="ui-help">Si una fila tiene error no se aplica ninguna: corregí y volvé a mirar la vista previa.</p>
+  {% endif %}
+  <div class="ui-pagehead__actions">
+    <button class="ui-btn ui-btn--ghost" name="preview" value="1">Vista previa</button>
+    <button class="ui-btn ui-btn--primary" name="apply" value="1"{% if stock_notice %} disabled{% endif %}>Aplicar</button>
+  </div>
+</form>

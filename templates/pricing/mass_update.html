@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Aumento masivo · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Aumento masivo</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'pricing:costs' %}" class="ui-btn ui-btn--ghost">Costos y rentabilidad</a></div></div>
+{% if price_locked %}<div class="ui-panel" role="status" style="margin-bottom:1rem"><strong>Los precios son de Contabilium.</strong> {{ locked_message }}</div>{% endif %}
+<form method="post" class="ui-panel ui-stack" style="max-width:44rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.target %}{% ui_field form.price_list %}{% ui_field form.mode %}{% ui_field form.value %}
+  {% ui_field form.rubro %}{% ui_field form.sku %}{% ui_field form.name %}
+  <p class="ui-help">Primero ves cuántas variantes toca y el antes y después. No se guarda nada hasta que confirmás. Sobre las listas automáticas no se puede: se recalculan solas. Al cambiar un costo, las variantes con rentabilidad recalculan su precio.</p>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--secondary">Ver vista previa</button></div>
+</form>
+{% if total is not None %}
+<h2>Vista previa: {{ total }} variante{{ total|pluralize }}</h2>
+{% if total %}
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col" style="text-align:right">Antes</th><th scope="col" style="text-align:right">Después</th></tr></thead>
+<tbody>{% for c in changes %}<tr><td>{{ c.variant.sku }}</td><td>{{ c.variant.product.name }}</td><td style="text-align:right">{{ c.before }}</td><td style="text-align:right">{{ c.after }}</td></tr>{% endfor %}</tbody></table></div>
+{% if more %}<p class="ui-help">Y {{ more }} más.</p>{% endif %}
+<form method="post">{% csrf_token %}
+  {% for f in form %}<input type="hidden" name="{{ f.name }}" value="{{ f.value|default_if_none:'' }}">{% endfor %}
+  <input type="hidden" name="confirm" value="1">
+  <button class="ui-btn ui-btn--primary">Confirmar y aplicar a {{ total }}</button>
+</form>
+{% else %}<p class="ui-help">Con esos filtros no hay nada para cambiar.</p>{% endif %}
+{% endif %}
+{% endblock %}

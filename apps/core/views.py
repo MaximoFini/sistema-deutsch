@@ -1,15 +1,20 @@
 import time
 from datetime import timedelta
 
-from django.db import connection
+from django.contrib import messages
+from django.db import connection, transaction
 from django.http import JsonResponse
+from django.urls import reverse_lazy
 from django.utils import timezone
-from django.views.generic import TemplateView
+from django.views.generic import FormView, TemplateView
 
 from apps.accounts.mixins import PanelLoginRequiredMixin, PanelPermissionRequiredMixin
+from apps.audit import services as audit
 
 from . import search, usage
-from .models import WorkerHeartbeat
+from .company import get_company
+from .forms import CompanyForm
+from .models import CompanySettings, WorkerHeartbeat
 
 HEARTBEAT_MAX_AGE = timedelta(minutes=5)
 
@@ -28,7 +33,16 @@ def health(request):
 
 
 class HomeView(PanelLoginRequiredMixin, TemplateView):
+    """Inicio «Hoy» por rol (M10-07): 4 a 6 tarjetas accionables y una acción principal."""
+
     template_name = "core/home.html"
+
+    def get_context_data(self, **kwargs):
+        from . import home
+
+        ctx = super().get_context_data(**kwargs)
+        ctx["home"] = home.home_for(self.request.user)
+        return ctx
 
 
 class SearchView(PanelLoginRequiredMixin, TemplateView):
@@ -149,3 +163,44 @@ class UsageView(PanelPermissionRequiredMixin, TemplateView):
         except ValueError:
             days = 30
         return {"m": usage.summary(days), "day_options": (7, 30, 90)}
+
+
+class CompanyView(PanelPermissionRequiredMixin, FormView):
+    """Datos de la empresa y parámetros (RC-01): solo Administrador."""
+
+    permission_required = "core.change_company_settings"
+    template_name = "core/company.html"
+    form_class = CompanyForm
+    success_url = reverse_lazy("core:company")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["instance"] = get_company()
+        return kwargs
+
+    def form_valid(self, form):
+        original = CompanySettings.objects.get(pk=1)  # form.instance ya trae los valores nuevos
+        changed = [f for f in form.changed_data if f != "confirm_vat_change"]
+        before = {f: str(getattr(original, f)) for f in changed}
+        with transaction.atomic():
+            company = form.save()
+            if changed:
+                audit.record(
+                    self.request.user,
+                    "company.updated",
+                    company,
+                    before=before,
+                    after={f: str(getattr(company, f)) for f in changed},
+                    request=self.request,
+                )
+            if "vat_condition" in changed:
+                audit.record(
+                    self.request.user,
+                    "company.vat_condition_changed",
+                    company,
+                    before={"vat_condition": original.vat_condition},
+                    after={"vat_condition": company.vat_condition},
+                    request=self.request,
+                )
+        messages.success(self.request, "Guardamos los datos de la empresa.")
+        return super().form_valid(form)

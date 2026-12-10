@@ -1,0 +1,13 @@
+{% load ui %}{# «Qué cambió»: se muestra una sola vez a cada usuario que entra al diseño nuevo (M10-06). #}
+<section class="ui-whatsnew" aria-labelledby="whatsnew-title">
+  <div class="ui-whatsnew__head">{% icon "sparkle" %}<h2 id="whatsnew-title" class="ui-whatsnew__title">Qué cambió en el panel</h2></div>
+  <ul class="ui-whatsnew__list">
+    <li><strong>Menú a la izquierda,</strong> agrupado por tarea: Pedidos, Preparación y envío, Mercado Libre, Catálogo, Mayoristas.</li>
+    <li><strong>Inicio «Hoy»:</strong> muestra lo que te toca hacer según tu rol, con un botón principal.</li>
+    <li><strong>Buscador de arriba:</strong> pedido, cliente, SKU o pregunta. Apretá <kbd>/</kbd> para ir directo.</li>
+    <li><strong>Pedidos:</strong> el botón destacado de cada pedido es el paso que sigue, y el límite de despacho se lee en horas.</li>
+    <li><strong>Avisos:</strong> la campana cuenta solo lo crítico o lo que requiere atención.</li>
+  </ul>
+  <p class="ui-help">Si algo no te sirve, volvé desde tu nombre › «Volver a la versión anterior».</p>
+  <form method="post" action="{% url 'accounts:whatsnew_seen' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="ui-btn ui-btn--secondary">Entendido</button></form>
+</section>

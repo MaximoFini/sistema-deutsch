@@ -198,7 +198,7 @@ def _place(shopper, delivery, payment_method, seen, notes, request) -> SalesDocu
     customer = account.customer
     cart = shopper.cart()
     cart = type(cart).objects.select_for_update().get(pk=cart.pk)  # un checkout a la vez por carrito
-    ctx = catalog.Context.load()
+    ctx = catalog.Context.load(customer)
     variant_ids = sorted(cart.items.values_list("variant_id", flat=True))
     if not variant_ids:
         raise CheckoutError("Tu carrito está vacío.")
@@ -237,6 +237,7 @@ def _place(shopper, delivery, payment_method, seen, notes, request) -> SalesDocu
         doc_type=SalesDocument.DocType.ORDER,
         channel=Channel.objects.get(code=Channel.MAYORISTA),
         customer=customer,
+        seller=customer.seller if customer.seller_id else None,
         status=states.AWAITING_PAYMENT if transfer else states.NEW,
         status_changed_at=now,
         issued_at=now,

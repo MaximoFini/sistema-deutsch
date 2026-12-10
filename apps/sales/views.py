@@ -12,10 +12,10 @@ from django.views.generic import DetailView, ListView, TemplateView
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit.models import AuditLog
 from apps.catalog.models import Variant
-from apps.customers.models import Customer
+from apps.customers.models import Customer, sellers
 from apps.integrations.models import Channel
 
-from . import manual, payments, returns, states
+from . import manual, payments, queues, returns, states
 from .models import Payment, ReturnInfo, SalesDocument, Shipment
 
 ORDER = SalesDocument.DocType.ORDER
@@ -57,6 +57,22 @@ def search_orders(qs, q: str):
     )
 
 
+# Columnas de la lista (M10-08): (clave, título, visible por defecto, campo por el que se ordena).
+LIST_COLUMNS = [
+    ("pedido", "Pedido", True, "channel_reference"),
+    ("fecha", "Fecha", False, "issued_at"),
+    ("comprador", "Comprador", True, "customer__legal_name"),
+    ("productos", "Productos", False, None),
+    ("total", "Total", True, "total"),
+    ("cobro", "Cobro", True, None),
+    ("envio", "Envío", False, None),
+    ("limite", "Límite", True, "deadline"),
+    ("estado", "Estado", True, "status"),
+]
+EXTRA_COLUMNS = [(key, title) for key, title, default, _ in LIST_COLUMNS if not default]
+SORT_FIELDS = {key: field for key, _, _, field in LIST_COLUMNS if field}
+
+
 class OrderListView(PanelPermissionRequiredMixin, ListView):
     permission_required = "sales.view_salesdocument"
     template_name = "sales/order_list.html"
@@ -86,21 +102,117 @@ class OrderListView(PanelPermissionRequiredMixin, ListView):
             qs = qs.filter(payments.paid_q())
         elif p.get("cobro") == "pendiente":
             qs = qs.exclude(payments.paid_q())
-        return qs.order_by(F("deadline").asc(nulls_last=True), "-issued_at").prefetch_related("lines")
+        qs = queues.apply_limit(qs, p.get("limite", ""))  # vencidos / hoy: los mismos números que el inicio
+        if p.get("faltantes") == "1":
+            qs = qs.filter(shortages__resolved_at__isnull=True).distinct()
+        if p.get("vendedor"):
+            qs = qs.filter(seller_id=p["vendedor"])
+        if p.get("cargado_por") == "yo":
+            qs = qs.filter(wholesale__placed_by=self.request.user)
+        return self.sorted(qs).prefetch_related("lines")
+
+    def sorted(self, qs):
+        """Por límite de despacho (lo más urgente arriba) salvo que se pida otra columna."""
+        key = self.request.GET.get("orden", "limite")
+        field = SORT_FIELDS.get(key)
+        if field is None:
+            key, field = "limite", "deadline"
+        descending = self.request.GET.get("dir") == "desc"
+        primary = F(field).desc(nulls_last=True) if descending else F(field).asc(nulls_last=True)
+        return qs.order_by(primary, "-issued_at", "-pk")
+
+    # ── Chips de filtros aplicados y columnas ────────────────────────────
+
+    def _without(self, *keys, value=None):
+        query = self.request.GET.copy()
+        query.pop("page", None)
+        for key in keys:
+            if value is not None and key in query:
+                kept = [v for v in query.getlist(key) if v != value]
+                query.setlist(key, kept)
+            else:
+                query.pop(key, None)
+        encoded = query.urlencode()
+        return f"?{encoded}" if encoded else "?"
+
+    def applied_filters(self):
+        p = self.request.GET
+        applied = []
+        if p.get("canal"):
+            labels = dict(Channel.objects.values_list("code", "name"))
+            applied.append((f"Canal: {labels.get(p['canal'], p['canal'])}", self._without("canal")))
+        for estado in [e for e in p.getlist("estado") if e]:
+            text = "Abiertos (sin despachar)" if estado == "abiertos" else states.label(estado)
+            applied.append((f"Estado: {text}", self._without("estado", value=estado)))
+        if p.get("cobro") in ("cobrado", "pendiente"):
+            text = "Cobrado" if p["cobro"] == "cobrado" else "Pendiente de cobro"
+            applied.append((f"Cobro: {text}", self._without("cobro")))
+        if q := (p.get("comprador") or "").strip():
+            applied.append((f"Comprador o n.º: {q}", self._without("comprador")))
+        if sku := (p.get("sku") or "").strip():
+            applied.append((f"SKU: {sku}", self._without("sku")))
+        if p.get("desde"):
+            applied.append((f"Desde: {p['desde']}", self._without("desde")))
+        if p.get("hasta"):
+            applied.append((f"Hasta: {p['hasta']}", self._without("hasta")))
+        if p.get("limite") in queues.LIMIT_CHOICES:
+            applied.append((f"Límite: {queues.LIMIT_CHOICES[p['limite']]}", self._without("limite")))
+        if p.get("faltantes") == "1":
+            applied.append(("Con faltante sin resolver", self._without("faltantes")))
+        if p.get("cargado_por") == "yo":
+            applied.append(("Cargados por mí", self._without("cargado_por")))
+        if p.get("historicos") == "1":
+            applied.append(("Incluye históricos", self._without("historicos")))
+        return applied
+
+    def columns(self):
+        p = self.request.GET
+        chosen = set(p.getlist("col"))
+        order = p.get("orden", "limite") if p.get("orden") in SORT_FIELDS else "limite"
+        descending = p.get("dir") == "desc"
+        cols = []
+        for key, title, default, field in LIST_COLUMNS:
+            if not (default or key in chosen):
+                continue
+            col = {"key": key, "label": title, "sortable": bool(field), "numeric": key == "total"}
+            if field:
+                query = p.copy()
+                query.pop("page", None)
+                query["orden"] = key
+                query["dir"] = "desc" if order == key and not descending else "asc"
+                col["url"] = "?" + query.urlencode()
+                col["aria_sort"] = ("descending" if descending else "ascending") if order == key else "none"
+            cols.append(col)
+        return cols
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         query = self.request.GET.copy()
         query.pop("page", None)
+        p = self.request.GET
+        now = timezone.now()
+        applied = self.applied_filters()
+        hidden = [(k, v) for k in p for v in p.getlist(k) if k not in ("col", "page")]
         ctx.update(
             querystring=query.urlencode(),
-            f=self.request.GET,
-            include_historical=self.request.GET.get("historicos") == "1",
-            estados_sel=self.request.GET.getlist("estado"),
+            f=p,
+            include_historical=p.get("historicos") == "1",
+            estados_sel=p.getlist("estado"),
             channels=Channel.objects.filter(code__in=["tiendanube", "mercadolibre", "manual", "mayorista"]),
             status_choices=list(states.LABELS.items()),
-            now=timezone.now(),
-            soon=timezone.now() + timedelta(hours=2),
+            now=now,
+            soon=now + timedelta(hours=2),
+            applied=applied,
+            more_filters_open=any(
+                p.get(k) for k in ("canal", "sku", "desde", "hasta", "limite", "historicos", "vendedor")
+            ),
+            cols=self.columns(),
+            col_keys={c["key"] for c in self.columns()},
+            extra_columns=EXTRA_COLUMNS,
+            hidden_params=hidden,
+            limit_choices=list(queues.LIMIT_CHOICES.items()),
+            can_create=self.request.user.has_perm("sales.add_manual_order"),
+            sellers=sellers(),
         )
         return ctx
 
@@ -122,6 +234,28 @@ class OrderDetailView(PanelPermissionRequiredMixin, DetailView):
         ct = ContentType.objects.get_for_model(SalesDocument)
         messages_list = list(doc.messages.order_by("sent_at")[:50])
         thread_key = next((m.thread_key for m in reversed(messages_list) if m.thread_key), "")
+        allowed = states.allowed_transitions(doc, user)
+        transitions = [(t, states.label(t)) for t in allowed]
+        nxt = states.next_step(doc, user, allowed)
+
+        def action(code):
+            return {
+                "code": code,
+                "label": (
+                    "Cancelar pedido"
+                    if code == states.CANCELLED
+                    else states.NEXT_STEP_BUTTON[code]
+                    if code == nxt
+                    else f"Pasar a «{states.label(code)}»"
+                ),
+                "consequence": states.consequence(doc, code),
+                "reason": code in (states.CANCELLED, states.AWAITING_CUSTOMER),
+                "tracking": doc.channel.code == "tiendanube" and code == states.DISPATCHED,
+                "danger": code == states.CANCELLED,
+            }
+
+        primary = action(nxt) if nxt else None
+        secondary = [action(t) for t in allowed if t != nxt]
         ctx.update(
             messages_list=messages_list,
             thread_key=thread_key,
@@ -136,7 +270,12 @@ class OrderDetailView(PanelPermissionRequiredMixin, DetailView):
             history=AuditLog.objects.filter(content_type=ct, object_id=str(doc.pk)).select_related("actor")[
                 :50
             ],
-            transitions=[(t, states.label(t)) for t in states.allowed_transitions(doc, user)],
+            transitions=transitions,
+            primary=primary,
+            secondary=secondary,
+            nobody_can_move=not transitions and not doc.is_historical and doc.status in states.FINAL,
+            awaiting_payment=doc.status == states.AWAITING_PAYMENT,
+            pending_amount=max(doc.total - doc.paid_amount, 0) if hasattr(doc, "paid_amount") else None,
             status_label=states.label(doc.status),
             family=states.FAMILY.get(doc.status, "flow"),
             is_tn=doc.channel.code == "tiendanube",
@@ -327,7 +466,9 @@ class ManualEditView(PanelPermissionRequiredMixin, View):
                     request=request,
                 )
             else:
-                raise manual.ManualOrderError("Acción desconocida.")
+                raise manual.ManualOrderError(
+                    "No entendimos qué querías hacer. Recargá la página (F5) y probá de nuevo."
+                )
         except manual.ManualOrderError as exc:
             messages.error(request, str(exc))
         else:

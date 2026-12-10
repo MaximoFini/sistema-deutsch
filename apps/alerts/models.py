@@ -5,14 +5,16 @@ from django.db import models
 
 class AlertType(models.Model):
     class Severity(models.TextChoices):
-        INFO = "info", "Información"
-        WARNING = "warning", "Advertencia"
-        CRITICAL = "critical", "Crítica"
+        INFO = "info", "Informativo"
+        WARNING = "warning", "Atención"
+        CRITICAL = "critical", "Crítico"
 
     code = models.CharField("código", max_length=80, unique=True)
     name = models.CharField("nombre", max_length=150)
-    severity = models.CharField(
-        "severidad", max_length=10, choices=Severity.choices, default=Severity.WARNING
+    severity = models.CharField("nivel", max_length=10, choices=Severity.choices, default=Severity.WARNING)
+    owner = models.CharField("dueño", max_length=60, blank=True, help_text="Quién se hace cargo.")
+    expected_action = models.CharField(
+        "acción esperada", max_length=200, blank=True, help_text="Qué tiene que hacer quien lo recibe."
     )
     roles = models.ManyToManyField(Group, verbose_name="roles destinatarios", blank=True)
     send_email = models.BooleanField("enviar email", default=True)
@@ -53,6 +55,7 @@ class AlertReceipt(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="alert_receipts"
     )
     read_at = models.DateTimeField("leída", null=True, blank=True)
+    acted_at = models.DateTimeField("se actuó", null=True, blank=True)  # abrió el aviso desde «Ver»
     emailed_at = models.DateTimeField("email enviado", null=True, blank=True)
     email_attempts = models.PositiveSmallIntegerField(default=0)
     email_error = models.TextField(blank=True)

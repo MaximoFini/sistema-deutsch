@@ -1,4 +1,4 @@
-# Diagrama de entidades (núcleo M0)
+# Diagrama de entidades (núcleo M0 y reemplazo de Contabilium M11)
 
 Fuente: modelos en `apps/*/models.py`. Convenciones y razones en [`specs/base-sistema/design.md` §3](../specs/base-sistema/design.md).
 
@@ -43,3 +43,38 @@ erDiagram
 ```
 
 `DataSource` (fuente de verdad por tipo de dato) no tiene relaciones: la consultan los servicios antes de escribir.
+
+## Reemplazo de Contabilium (M11)
+
+Fuente: `apps/accounting`, `apps/pricing`, `apps/catalog`, `apps/customers`, `apps/inventory`. Diseño en [`specs/reemplazo-contabilium/design.md`](../specs/reemplazo-contabilium/design.md).
+
+```mermaid
+erDiagram
+    Variant ||--o{ VariantCost : "costo con historial"
+    Variant ||--o| VariantPricing : "rentabilidad e IVA"
+    PriceList |o--o{ PriceList : "lista automática sobre una base"
+    Rubro |o--o{ Rubro : "subrubro"
+    Rubro |o--o{ Product : "clasifica"
+    User |o--o{ Customer : "vendedor asignado"
+    User |o--o{ SalesDocument : "vendedor del documento"
+    SalesLine { decimal unit_cost "costo al momento de la venta" }
+    Warehouse ||--o{ StockAdjustment : "ajustes"
+    StockAdjustment ||--o{ StockAdjustmentLine : "líneas"
+    Warehouse ||--o{ StockTransfer : "origen y destino"
+    StockTransfer ||--o{ StockTransferLine : "líneas"
+    Account |o--o{ Account : "cuenta madre (carpeta)"
+    Account ||--o{ AccountRole : "cuenta por rol"
+    CostCenter |o--o{ CostCenter : "ítem de un centro"
+    CostCenter ||--o{ ChannelCostCenter : "canal asignado"
+    JournalEntry ||--o{ JournalLine : "debe y haber"
+    Account ||--o{ JournalLine : "imputa"
+    CostCenter |o--o{ JournalLine : "solo cuentas de resultado"
+    JournalEntry |o--o| JournalEntry : "revierte a"
+    PendingAccountingEvent { string source_key "evento que no se pudo contabilizar" }
+    AccountingSettings { date restriction_date  date fiscal_year_end }
+    CompanySettings { string cuit  string vat_condition  int price_rounding }
+    VariantCost { decimal cost  datetime valid_from  string source }
+    JournalEntry { date date  string source_key  int version  bool is_manual }
+```
+
+`CompanySettings` y `AccountingSettings` son de fila única. `JournalEntry` + `source_key` + `version` es único: así el motor es idempotente.

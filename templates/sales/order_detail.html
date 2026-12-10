@@ -2,38 +2,79 @@
 {% load orders audit_tags fulfillment ml wholesale_panel ui %}
 {% block title %}{{ doc.channel_reference|default:doc }} · Pedidos{% endblock %}
 {% block content %}
-<a href="{% url 'sales:list' %}" class="text-sm underline">← Pedidos</a>
-<div class="mt-2 flex flex-wrap items-center gap-3">
-  <h1 class="text-xl font-semibold">{{ doc.channel_reference|default:doc }}</h1>
+<a href="{% url 'sales:list' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Pedidos</span></a>
+<header class="ui-detailhead">
+  <h1 class="ui-detailhead__title">{{ doc.channel_reference|default:doc }}</h1>
   {% status_chip doc.status historical=doc.is_historical size="lg" %}
-  <span class="text-sm text-stone-500">{{ doc.channel.name }} · {{ doc.issued_at|date:"d/m/Y H:i" }} · interno #{{ doc.number }}</span>
-</div>
-{% if is_historical %}<div class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="note"><strong>Pedido histórico importado de TiendaQuick: solo lectura.</strong> No se prepara, no genera alertas ni mueve stock; sí cuenta en los reportes.</div>{% endif %}
-{% if doc.channel_status %}<p class="text-xs text-stone-500">Estado en el canal: <span class="font-mono">{{ doc.channel_status }}</span></p>{% endif %}
+  <span class="ui-muted">{{ doc.channel.name }} · {{ doc.issued_at|date:"d/m/Y H:i" }} · interno #{{ doc.number }}</span>
+</header>
+{% if is_historical %}{% include "ui/components/alert.html" with tone="warning" title="Pedido histórico importado de TiendaQuick: solo lectura." text="No se prepara, no genera alertas ni mueve stock; sí cuenta en los reportes." %}{% endif %}
+{% if doc.channel_status %}<p class="ui-muted ui-small">Estado en el canal: <span class="ui-mono">{{ doc.channel_status }}</span></p>{% endif %}
+
+{% include "ui/components/help.html" with text="El botón azul es el paso que sigue con este pedido. Lo demás está en «Otras opciones». El cobro se confirma con su botón: no hace falta guardar aparte. Los pedidos históricos son solo de lectura." %}
+{# 1 · Qué hacer: el siguiente paso como único botón principal, el cobro a la vista y lo demás como secundario. #}
+{% if primary or secondary or can_edit_payment or not is_historical %}
+<section class="ui-nextstep" aria-labelledby="nextstep-title">
+  <h2 class="ui-nextstep__title" id="nextstep-title">{% if primary %}Lo que sigue{% else %}Qué hacer con este pedido{% endif %}</h2>
+  <div class="ui-nextstep__grid">
+    <div class="ui-nextstep__actions">
+      {% if primary %}
+      <form method="post" action="{% url 'sales:status' doc.pk %}" class="ui-nextstep__primary">{% csrf_token %}
+        <input type="hidden" name="to" value="{{ primary.code }}">
+        {% if primary.tracking %}
+          <label class="ui-field ui-field--inline"><span class="ui-label">Código de seguimiento (opcional)</span><input name="tracking_code" class="ui-input"></label>
+          <label class="ui-field ui-field--inline"><span class="ui-label">Enlace de seguimiento (opcional)</span><input name="tracking_url" class="ui-input"></label>
+        {% endif %}
+        <button class="ui-btn ui-btn--primary ui-btn--lg"{% if primary.consequence %} data-confirm="{{ primary.consequence }} ¿Seguimos?"{% endif %}>{% icon "arrow-right" %}<span>{{ primary.label }}</span></button>
+        {% if primary.consequence %}<p class="ui-help">{{ primary.consequence }}</p>{% endif %}
+      </form>
+      {% elif not secondary and not is_historical %}
+        <p class="ui-muted">{% if awaiting_payment %}Este pedido espera el pago. Se confirma desde «Pago por transferencia», más abajo.{% elif nobody_can_move %}Este pedido ya terminó: no hay nada más para hacer.{% elif doc.status == "claim" %}Tiene un reclamo abierto: se resuelve desde el reclamo.{% else %}Tu usuario puede ver este pedido, pero no cambiar su estado.{% endif %}</p>
+      {% endif %}
+      {% if secondary %}
+      <details class="ui-more ui-nextstep__more"{% if not primary %} open{% endif %}>
+        <summary>{% if primary %}Otras opciones{% else %}Opciones{% endif %}</summary>
+        <div class="ui-nextstep__list">
+        {% for a in secondary %}
+          <form method="post" action="{% url 'sales:status' doc.pk %}" class="ui-nextstep__alt">{% csrf_token %}
+            <input type="hidden" name="to" value="{{ a.code }}">
+            {% if a.tracking %}<input name="tracking_code" placeholder="Código de seguimiento (opcional)" class="ui-input" aria-label="Código de seguimiento (opcional)"><input name="tracking_url" placeholder="Enlace de seguimiento (opcional)" class="ui-input" aria-label="Enlace de seguimiento (opcional)">{% endif %}
+            {% if a.reason %}<input name="reason" placeholder="Motivo" class="ui-input" aria-label="Motivo de {{ a.label|lower }}">{% endif %}
+            <button class="ui-btn {% if a.danger %}ui-btn--danger{% else %}ui-btn--secondary{% endif %}"{% if a.consequence %} data-confirm="{{ a.consequence }} ¿Seguimos?"{% endif %}><span>{{ a.label }}</span></button>
+            {% if a.consequence %}<span class="ui-help">{{ a.consequence }}</span>{% endif %}
+          </form>
+        {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+
+    {# Cobro a la vista, sin scroll, con un botón explícito (no casilla + «Guardar»). #}
+    <div class="ui-nextstep__pay" aria-labelledby="pay-title">
+      <h3 class="ui-nextstep__paytitle" id="pay-title">Cobro</h3>
+      <p>{% if paid %}{% include "ui/components/chip.html" with label="Cobrado" tone="success" icon="check" %}{% else %}{% include "ui/components/chip.html" with label="Pendiente de cobro" tone="warning" icon="clock" %}{% endif %}</p>
+      {% if not paid and pending_amount %}<p class="ui-nextstep__amount">${{ pending_amount|floatformat:"2g" }}</p>{% endif %}
+      {% if can_edit_payment %}
+      <form method="post" action="{% url 'sales:manual_edit' doc.pk 'cobro' %}" class="ui-nextstep__payform">{% csrf_token %}
+        <label class="ui-field ui-field--inline"><span class="ui-label">Medio de pago</span>
+          <select name="payment_method" class="ui-input">{% for code, label in payment_methods %}<option value="{{ code }}" {% if payments.0.method == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {% if paid %}
+        <input type="hidden" name="paid" value="0">
+        <button class="ui-btn ui-btn--secondary" data-confirm="El pedido vuelve a figurar como pendiente de cobro. ¿Seguimos?"><span>Marcar como no cobrado</span></button>
+        {% else %}
+        <input type="hidden" name="paid" value="1">
+        <button class="ui-btn ui-btn--secondary">{% icon "check" %}<span>Confirmar el cobro</span></button>
+        {% endif %}
+      </form>
+      {% elif not paid %}<p class="ui-help">{% if awaiting_payment %}El pago se confirma desde «Pago por transferencia».{% else %}El cobro lo informa el canal de venta.{% endif %}</p>{% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
 
 {% if not is_historical %}
 {% order_fulfillment doc shipments %}
 {% wholesale_order doc %}
-{% endif %}
-
-{% if transitions %}
-<section class="mt-4 rounded-lg border border-stone-200 bg-white p-3">
-  <p class="mb-2 text-sm font-medium">Pasar a:</p>
-  <div class="flex flex-wrap gap-2">
-    {% for code, label in transitions %}
-    <form method="post" action="{% url 'sales:status' doc.pk %}" class="flex flex-wrap items-center gap-2">{% csrf_token %}
-      <input type="hidden" name="to" value="{{ code }}">
-      {% if is_tn and code == "dispatched" %}
-        <input name="tracking_code" placeholder="Código de seguimiento (opcional)" class="rounded border border-stone-300 px-2 py-2 text-sm">
-        <input name="tracking_url" placeholder="URL de seguimiento (opcional)" class="rounded border border-stone-300 px-2 py-2 text-sm">
-      {% endif %}
-      {% if code == "cancelled" or code == "awaiting_customer" %}<input name="reason" placeholder="Motivo" class="rounded border border-stone-300 px-2 py-2 text-sm">{% endif %}
-      <button class="rounded px-4 py-2.5 text-sm font-medium {% if code == 'cancelled' %}border border-red-300 text-red-700{% else %}bg-stone-900 text-white{% endif %}">{{ label }}</button>
-    </form>
-    {% endfor %}
-  </div>
-  {% if is_tn %}<p class="mt-2 text-xs text-stone-500">En pedidos de Tiendanube, Listo, Despachado/Listo para retirar y Entregado se informan a Tiendanube (el cliente recibe el aviso).</p>{% endif %}
-</section>
 {% endif %}
 
 <div class="mt-4 grid gap-4 lg:grid-cols-3">
@@ -68,13 +109,6 @@
   <section class="rounded-lg border border-stone-200 bg-white p-4 text-sm">
     <h2 class="mb-2 font-semibold">Cobro {% if paid %}<span class="text-emerald-700">· cobrado</span>{% else %}<span class="text-amber-700">· pendiente</span>{% endif %}</h2>
     {% for p in payments %}<p>{{ p.get_method_display }} · ${{ p.amount|floatformat:"2g" }} · {{ p.get_status_display }}{% if p.paid_at %} · {{ p.paid_at|date:"d/m H:i" }}{% endif %}</p>{% empty %}<p class="text-stone-500">Sin pagos registrados.</p>{% endfor %}
-    {% if can_edit_payment %}
-    <form method="post" action="{% url 'sales:manual_edit' doc.pk 'cobro' %}" class="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-2">{% csrf_token %}
-      <label class="flex items-center gap-1"><input type="checkbox" name="paid" value="1" {% if paid %}checked{% endif %}> Cobrado</label>
-      <select name="payment_method" class="rounded border border-stone-300 px-2 py-1">{% for code, label in payment_methods %}<option value="{{ code }}" {% if payments.0.method == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-      <button class="underline">Guardar</button>
-    </form>
-    {% endif %}
     {% if is_manual %}
     <h3 class="mt-3 font-semibold">Facturación</h3>
     <p>{% if doc.invoiced_in_contabilium %}Facturado en Contabilium · comprobante {{ doc.invoice_number }}{% else %}<span class="text-amber-700">Sin facturar en Contabilium</span>{% endif %}</p>

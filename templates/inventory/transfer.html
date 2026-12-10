@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Transferencias de stock · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Transferencias de stock</h1></div>
+<p class="ui-muted" style="margin-bottom:1rem">Pasa mercadería de un depósito a otro. Al aplicar se genera el remito interno en PDF.</p>
+{% include "inventory/_lines_form.html" %}
+<h2 class="ui-h2" style="margin-top:1.5rem">Últimas transferencias</h2>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">N.º</th><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col">Referencia</th><th scope="col"><span class="ui-sr-only">Remito</span></th></tr></thead>
+<tbody>{% for t in recent %}<tr><td>{{ t.pk }}</td><td>{{ t.created_at|date:"d/m/Y H:i" }}</td><td>{{ t.origin }}</td><td>{{ t.destination }}</td><td>{{ t.reference }}</td><td><a class="ui-link" href="{% url 'inventory:transfer_pdf' t.pk %}" target="_blank" rel="noopener">Remito PDF</a></td></tr>{% empty %}<tr><td colspan="6">Todavía no hay transferencias.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

@@ -10,11 +10,16 @@ from apps.core.models import TimeStampedModel, quantity_field
 class Warehouse(TimeStampedModel):
     code = models.CharField("código", max_length=20, unique=True)
     name = models.CharField("nombre", max_length=100)
-    is_default = models.BooleanField("depósito por defecto", default=False)
+    is_default = models.BooleanField("depósito por defecto (el de las reservas)", default=False)
+    is_active = models.BooleanField("activo", default=True)
+    address = models.CharField("dirección", max_length=200, blank=True)
+    contact_phone = models.CharField("teléfono", max_length=40, blank=True)
+    contact_email = models.EmailField("email", blank=True)
 
     class Meta:
         verbose_name = "depósito"
         verbose_name_plural = "depósitos"
+        permissions = [("manage_warehouses", "Puede crear y editar depósitos")]
 
     def __str__(self) -> str:
         return self.name
@@ -77,3 +82,59 @@ class StockMovement(models.Model):
         verbose_name_plural = "movimientos de stock"
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["variant", "created_at"], name="stockmov_variant_created_idx")]
+
+
+class StockAdjustment(TimeStampedModel):
+    """Ajuste manual de stock de un depósito (RC-13). Dos modos, como en Contabilium."""
+
+    class Mode(models.TextChoices):
+        REPLACE = "replace", "Reemplazar (lo que escribís es el stock nuevo)"
+        MODIFY = "modify", "Modificar (suma o resta a lo que hay)"
+
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="adjustments")
+    mode = models.CharField("modo", max_length=10, choices=Mode.choices)
+    reference = models.CharField("referencia", max_length=100, blank=True)
+    notes = models.CharField("observaciones", max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+
+    class Meta:
+        verbose_name = "ajuste de stock"
+        verbose_name_plural = "ajustes de stock"
+        permissions = [("adjust_stock", "Puede ajustar el stock")]
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Ajuste #{self.pk}"
+
+
+class StockAdjustmentLine(models.Model):
+    adjustment = models.ForeignKey(StockAdjustment, on_delete=models.CASCADE, related_name="lines")
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT)
+    entered = quantity_field("cantidad ingresada")
+    previous = quantity_field("físico antes")
+    delta = quantity_field("diferencia")
+
+
+class StockTransfer(TimeStampedModel):
+    """Transferencia entre depósitos (RC-13). Descuenta del origen y suma en el destino en una sola transacción."""
+
+    origin = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="transfers_out")
+    destination = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="transfers_in")
+    reference = models.CharField("referencia", max_length=100, blank=True)
+    notes = models.CharField("observaciones", max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+
+    class Meta:
+        verbose_name = "transferencia de stock"
+        verbose_name_plural = "transferencias de stock"
+        permissions = [("transfer_stock", "Puede transferir stock entre depósitos")]
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Transferencia #{self.pk}"
+
+
+class StockTransferLine(models.Model):
+    transfer = models.ForeignKey(StockTransfer, on_delete=models.CASCADE, related_name="lines")
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT)
+    quantity = quantity_field("cantidad")

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Cuenta · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'accounting:accounts' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver al plan de cuentas</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if object %}Editar {{ object }}{% else %}Nueva cuenta{% endif %}</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.code %}
+  {% ui_field form.name %}
+  {% ui_field form.parent %}
+  <label class="ui-check-row">{{ form.allows_manual }} <span>{{ form.allows_manual.label }}</span></label>
+  <label class="ui-check-row">{{ form.is_active }} <span>{{ form.is_active.label }}</span></label>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button><a href="{% url 'accounting:accounts' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

@@ -19,6 +19,10 @@ urlpatterns = [
     path("avisos/", include("apps.alerts.urls")),
     path("pedidos/", include("apps.sales.urls")),
     path("catalogo/", include("apps.catalog.urls")),
+    path("stock/", include("apps.inventory.urls")),
+    path("contabilidad/", include("apps.accounting.urls")),
+    path("precios/", include("apps.pricing.urls")),
+    path("clientes/", include("apps.customers.urls")),
     path("ml/", include("apps.conversations.urls")),
     path("reportes/", include("apps.reports.urls")),
     path("integraciones/tiendanube/", include("apps.integrations.adapters.tiendanube.urls")),
@@ -34,3 +38,4 @@ urlpatterns = [
 # Errores con la marca de la tienda cuando corresponde (el panel sigue con sus plantillas).
 handler404 = "apps.wholesale.errors.page_not_found"
 handler403 = "apps.wholesale.errors.permission_denied"
+handler500 = "apps.core.errors.server_error"

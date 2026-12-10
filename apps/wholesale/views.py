@@ -264,12 +264,12 @@ class CatalogView(StoreAccessMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         filters = catalog.Filters.from_request(self.request)
-        cctx = catalog.Context.load()
+        cctx = catalog.Context.load(self.shopper.customer)
         products = catalog.store_products(filters, cctx)
         page = Paginator(products, catalog.PAGE_SIZE).get_page(self.request.GET.get("page"))
         for product in page.object_list:
             product.image = catalog.main_image(product)
-            prices = [catalog.to_net(v.list_price) for v in product.store_variants]
+            prices = [cctx.net(v.list_price) for v in product.store_variants]
             product.price_from = min(prices) if prices else None
             product.price_varies = len(set(prices)) > 1
         ctx.update(
@@ -287,7 +287,7 @@ class ProductView(StoreAccessMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        cctx = catalog.Context.load()
+        cctx = catalog.Context.load(self.shopper.customer)
         product = get_object_or_404(Product, pk=self.kwargs["pk"], is_active=True)
         variants = list(catalog.sellable_variants(cctx).filter(product=product).order_by("sku"))
         if not variants:
