@@ -114,6 +114,7 @@ class PrepareView(PanelPermissionRequiredMixin, View):
                     (m, label) for m, label in Shipment.Method.choices if m != Shipment.Method.ME_FULL
                 ],
                 "soon": _soon(),
+                "now": timezone.now(),
                 "max_batch": settings.FULFILLMENT_MAX_BATCH,
                 "total": _shown_of(qs, len(orders), PREPARE_LIMIT),
             },
@@ -209,6 +210,7 @@ class BatchDetailView(PanelPermissionRequiredMixin, View):
                 "has_ml": any(r["kind"] == labels.KIND_ML and not r["resolved"] for r in rows),
                 "carrier_rows": [r for r in rows if r["kind"] == labels.KIND_CARRIER and not r["cancelled"]],
                 "soon": _soon(),
+                "now": timezone.now(),
             },
         )
 
@@ -393,6 +395,7 @@ class DispatchView(PanelPermissionRequiredMixin, View):
         context = {
             "groups": groups,
             "soon": _soon(),
+            "now": timezone.now(),
             "shown": len(orders),
             "total": _shown_of(qs, len(orders), DISPATCH_LIMIT),
         }
@@ -518,5 +521,7 @@ class CarrierListView(PanelPermissionRequiredMixin, View):
                 f"«{carrier.name}» {'volvió a la lista' if carrier.is_active else 'ya no aparece al imprimir rótulos'}.",
             )
         else:
-            messages.error(request, "Acción desconocida.")
+            messages.error(
+                request, "No entendimos qué querías hacer. Recargá la página (F5) y probá de nuevo."
+            )
         return redirect("sales:carriers")

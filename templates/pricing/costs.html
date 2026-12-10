@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Costos y rentabilidad · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Costos y rentabilidad</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'pricing:lists' %}" class="ui-btn ui-btn--ghost">Listas de precios</a>{% if perms.pricing.mass_update_prices %}<a href="{% url 'pricing:mass_update' %}" class="ui-btn ui-btn--primary">Aumento masivo</a>{% endif %}</div></div>
+{% if price_locked %}<div class="ui-panel" role="status" style="margin-bottom:1rem"><strong>Los precios son de Contabilium.</strong> {{ locked_message }}</div>{% endif %}
+<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+  <label>Buscar <input type="search" name="q" value="{{ filters.q }}" placeholder="SKU o nombre"></label>
+  <label>Rubro <select name="rubro"><option value="">Todos</option>{% for r in rubros %}<option value="{{ r.pk }}" {% if filters.rubro == r.pk|stringformat:"s" %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+  <button class="ui-btn ui-btn--ghost">Filtrar</button>
+</form>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col" style="text-align:right">Costo</th><th scope="col" style="text-align:right">Precio minorista</th><th scope="col" style="text-align:right">Rentabilidad real</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for v in page %}<tr><td>{{ v.sku }}</td><td>{{ v.product.name }}</td>
+    <td style="text-align:right">{{ v.profit.cost|default_if_none:"—" }}</td><td style="text-align:right">{{ v.profit.price|default_if_none:"—" }}</td>
+    <td style="text-align:right">{% if v.profit.margin_pct is not None %}{{ v.profit.margin_pct }} %{% else %}—{% endif %}</td>
+    <td><a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'pricing:variant' v.pk %}">Ver</a></td></tr>
+  {% empty %}<tr><td colspan="6">No hay variantes con ese filtro.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if page.has_other_pages %}<p>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&q={{ filters.q }}&rubro={{ filters.rubro }}">‹ Anterior</a>{% endif %} Página {{ page.number }} de {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}&q={{ filters.q }}&rubro={{ filters.rubro }}">Siguiente ›</a>{% endif %}</p>{% endif %}
+{% endblock %}

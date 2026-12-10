@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Ajustes de stock · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Ajustes de stock</h1></div>
+<p class="ui-muted" style="margin-bottom:1rem"><strong>Reemplazar:</strong> la cantidad es el stock nuevo. <strong>Modificar:</strong> la cantidad se suma (o se resta, con signo menos) a lo que hay.</p>
+{% include "inventory/_lines_form.html" %}
+<h2 class="ui-h2" style="margin-top:1.5rem">Últimos ajustes</h2>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">N.º</th><th scope="col">Fecha</th><th scope="col">Depósito</th><th scope="col">Modo</th><th scope="col">Referencia</th><th scope="col">Hecho por</th></tr></thead>
+<tbody>{% for a in recent %}<tr><td>{{ a.pk }}</td><td>{{ a.created_at|date:"d/m/Y H:i" }}</td><td>{{ a.warehouse }}</td><td>{{ a.get_mode_display }}</td><td>{{ a.reference }}</td><td>{{ a.created_by }}</td></tr>{% empty %}<tr><td colspan="6">Todavía no hay ajustes.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

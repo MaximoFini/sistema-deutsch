@@ -12,6 +12,7 @@
   <meta name="theme-color" content="#231F20">
 </head>
 <body class="st-body flex min-h-screen flex-col">
+  <a class="ui-skip" href="#contenido">Saltar al contenido</a>
   {% if shopper.acting %}
   <div class="st-banner sticky top-0 z-30">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
@@ -24,7 +25,7 @@
   </div>
   {% endif %}
   {% include "store/components/header.html" %}
-  <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:py-8">
+  <main id="contenido" tabindex="-1" class="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:py-8">
     {% if messages %}
       <div class="mb-5 space-y-2" role="status">
         {% for message in messages %}

@@ -122,6 +122,54 @@
     });
   }
 
+  // ---------- Atajos de teclado (M10-11): «?» ayuda, «g» + letra para ir a una pantalla, j/k en listas ----------
+  function setupShortcuts() {
+    if (document.documentElement.getAttribute("data-shortcuts") !== "on") return;
+    var dialog = document.querySelector("[data-shortcuts-help]");
+    var armed = false;
+    var timer = null;
+    var current = -1;
+    function rows() {
+      return Array.prototype.slice.call(document.querySelectorAll(".ui-main .ui-table tbody tr, .ui-main .ui-queue > li, .ui-main .ui-cards > li")).filter(function (r) {
+        return r.offsetParent !== null && r.querySelector("a[href]");
+      });
+    }
+    function mark(list, index) {
+      list.forEach(function (r) { r.classList.remove("ui-row--active"); });
+      if (index < 0 || index >= list.length) return;
+      current = index;
+      list[index].classList.add("ui-row--active");
+      list[index].scrollIntoView({ block: "nearest" });
+    }
+    function openDialog() {
+      if (dialog && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
+    }
+    document.querySelectorAll("[data-open-shortcuts]").forEach(function (b) { b.addEventListener("click", openDialog); });
+    document.addEventListener("keydown", function (e) {
+      var t = e.target;
+      var typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || (dialog && dialog.open)) return;
+      if (armed) {
+        armed = false;
+        clearTimeout(timer);
+        var link = document.querySelector('[data-goto="' + e.key.toLowerCase() + '"]');
+        if (link) { e.preventDefault(); window.location.href = link.getAttribute("href"); }
+        return;
+      }
+      if (e.key === "?") { e.preventDefault(); openDialog(); }
+      else if (e.key === "g") { armed = true; timer = setTimeout(function () { armed = false; }, 1500); }
+      else if (e.key === "j" || e.key === "k") {
+        var list = rows();
+        if (!list.length) return;
+        e.preventDefault();
+        mark(list, e.key === "j" ? Math.min(current + 1, list.length - 1) : Math.max(current - 1, 0));
+      } else if (e.key === "Enter" && current >= 0) {
+        var active = document.querySelector(".ui-row--active a[href]");
+        if (active && !(t && /^(A|BUTTON)$/.test(t.tagName))) { e.preventDefault(); active.click(); }
+      }
+    });
+  }
+
   // ---------- Contadores de Mercado Libre en la barra lateral (espacio reservado: no mueven nada) ----------
   function setupCounters(el) {
     var url = el.getAttribute("data-ml-counters");
@@ -155,6 +203,11 @@
     document.querySelectorAll('button[aria-busy="true"]').forEach(function (b) {
       b.disabled = false;
       b.removeAttribute("aria-busy");
+      var label = b.hasAttribute("data-idle-label") ? b : b.querySelector("[data-idle-label]");
+      if (label) {
+        label.textContent = label.getAttribute("data-idle-label");
+        label.removeAttribute("data-idle-label");
+      }
     });
   });
 
@@ -163,6 +216,7 @@
     if (form) setupSearch(form);
     var counters = document.querySelector("[data-ml-counters]");
     if (counters) setupCounters(counters);
+    setupShortcuts();
 
     // Menú de usuario: se cierra al hacer clic afuera o con Escape.
     document.querySelectorAll("details[data-close-outside]").forEach(function (d) {
@@ -204,6 +258,44 @@
     var summary = document.querySelector("[data-error-summary]");
     if (summary && !document.querySelector("[data-no-autofocus]")) summary.focus();
 
+    // Validación en línea (M10-06): al SALIR de un campo del sistema de diseño se dice qué falta y cómo
+    // arreglarlo, en castellano simple. Nunca antes de que la persona pase por el campo.
+    function inlineMessage(input) {
+      var v = input.validity;
+      var name = ((input.labels && input.labels[0] && input.labels[0].textContent) || "este dato")
+        .replace("*", "")
+        .trim();
+      if (v.valueMissing) return "Falta completar «" + name + "».";
+      if (v.typeMismatch && input.type === "email") return "Revisá el email: falta la @ o el dominio. Ejemplo: nombre@empresa.com.";
+      if (v.typeMismatch) return "Revisá «" + name + "»: el formato no es el esperado.";
+      if (v.patternMismatch) return "Revisá «" + name + "»: " + (input.title || "el formato no es el esperado") + ".";
+      if (v.tooShort) return "«" + name + "» es muy corto: tiene que tener al menos " + input.minLength + " caracteres.";
+      if (v.rangeUnderflow) return "«" + name + "» tiene que ser " + input.min + " o más.";
+      if (v.rangeOverflow) return "«" + name + "» no puede pasar de " + input.max + ".";
+      return "Revisá «" + name + "».";
+    }
+    document.addEventListener("focusout", function (e) {
+      var input = e.target;
+      if (!input.matches || !input.matches(".ui-field input, .ui-field select, .ui-field textarea")) return;
+      var field = input.closest(".ui-field");
+      var old = field.querySelector("[data-inline-error]");
+      if (input.checkValidity()) {
+        if (old) old.remove();
+        input.removeAttribute("aria-invalid");
+        field.classList.remove("ui-field--error");
+        return;
+      }
+      var p = old || document.createElement("p");
+      p.className = "ui-error";
+      p.setAttribute("data-inline-error", "");
+      p.id = (input.id || "campo") + "-inline-error";
+      p.textContent = inlineMessage(input);
+      if (!old) field.appendChild(p);
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", p.id);
+      field.classList.add("ui-field--error");
+    });
+
     // Al enviar un formulario: el botón queda «trabajando» (respuesta inmediata, evita doble envío).
     document.addEventListener("submit", function (e) {
       var form = e.target;
@@ -215,6 +307,12 @@
         setTimeout(function () {
           btn.setAttribute("aria-busy", "true");
           btn.disabled = true;
+          // «Enviando…» en el propio botón: se ve que el clic funcionó y no se puede apretar dos veces.
+          var label = btn.querySelector("span") || btn;
+          if (label.children.length === 0 && !btn.hasAttribute("data-keep-label")) {
+            label.setAttribute("data-idle-label", label.textContent);
+            label.textContent = "Enviando…";
+          }
         }, 0);
       }
     });

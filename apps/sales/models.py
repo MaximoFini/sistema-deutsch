@@ -51,6 +51,11 @@ class SalesDocument(TimeStampedModel):
     # US-1 (lanzamiento): pedido viejo importado (ML o TiendaQuick), solo lectura. No aparece ni afecta nada
     # operativo (preparación, alertas, stock, emails, canales) pero sí cuenta en los reportes.
     is_historical = models.BooleanField("histórico", default=False, db_index=True)
+    # RC-03: vendedor del documento (se propone el asignado al cliente).
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        verbose_name="vendedor",
+    )
 
     class Meta:
         verbose_name = "documento de venta"
@@ -109,6 +114,8 @@ class SalesLine(models.Model):
     unit_price = money_field("precio unitario")
     discount = money_field("descuento")
     vat_rate = models.DecimalField("alícuota IVA %", max_digits=5, decimal_places=2, default=21)
+    # RC-03: costo unitario (sin IVA) vigente al momento de la venta; vacío = la variante no tenía costo cargado.
+    unit_cost = models.DecimalField("costo unitario", max_digits=14, decimal_places=2, null=True, blank=True)
     line_total = money_field("total línea")
     # M7: comisión del canal para toda la línea (ML: sale_fee × cantidad). Vacía = sin comisión informada.
     channel_fee = models.DecimalField(
@@ -127,6 +134,11 @@ class SalesLine(models.Model):
         verbose_name_plural = "líneas"
 
     def save(self, *args, **kwargs):
+        if self.pk is None and self.unit_cost is None and self.variant_id:
+            from apps.pricing.services import current_cost
+
+            cost = current_cost(self.variant)
+            self.unit_cost = cost.cost if cost else None
         self.line_total = (
             Decimal(self.quantity) * Decimal(self.unit_price) - Decimal(self.discount)
         ).quantize(Decimal("0.01"))

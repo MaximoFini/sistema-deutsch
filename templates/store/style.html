@@ -118,6 +118,26 @@
     </div>
   </section>
 
+  <section id="sistema-comun">
+    <h2 class="mb-3 text-xl font-bold">Sistema común con el panel</h2>
+    <p class="mb-3 text-sm text-brand-gray-600">La tienda y el panel interno leen los mismos tokens (<code>static/brand/tokens.css</code>): un cambio de color o de foco se hace una vez y vale en los dos. Los componentes tienen el mismo comportamiento y distinto largo de pantalla.</p>
+    <div class="st-card max-w-3xl p-4">
+      <table class="st-table">
+        <thead><tr><th>Para qué</th><th>Tienda</th><th>Panel interno</th></tr></thead>
+        <tbody>
+          <tr><td>Botón principal</td><td><code>st-btn-primary</code></td><td><code>ui-btn--primary</code></td></tr>
+          <tr><td>Campo con error</td><td><code>st-input[aria-invalid]</code> + <code>st-error</code></td><td><code>ui-input[aria-invalid]</code> + <code>ui-error</code></td></tr>
+          <tr><td>Estado con ícono y texto</td><td><code>st-badge-*</code></td><td><code>ui-chip--*</code></td></tr>
+          <tr><td>Alerta</td><td><code>st-alert-*</code></td><td><code>ui-alert--*</code></td></tr>
+          <tr><td>Tabla</td><td><code>st-table</code></td><td><code>ui-table</code></td></tr>
+          <tr><td>Borde de campos</td><td colspan="2"><code>--ui-border-strong</code> (3,7:1 sobre blanco, para todos)</td></tr>
+          <tr><td>Anillo de foco</td><td colspan="2">3 px, mismo azul (<code>--brand-blue</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-3 text-sm"><a class="st-link" href="{% url 'core:style' %}">Ver el catálogo del panel interno</a> (solo para el equipo).</p>
+  </section>
+
   <section>
     <h2 class="mb-3 text-xl font-bold">Encabezado, pie y paginador</h2>
     <p class="text-sm text-brand-gray-600">El encabezado y el pie de esta misma página son los componentes reales (<code>store/components/header.html</code> y <code>footer.html</code>). El paginador aparece en el catálogo cuando hay más de 24 productos.</p>

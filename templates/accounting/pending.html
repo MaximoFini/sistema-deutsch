@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Asientos pendientes · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Asientos pendientes</h1>
+  <div class="ui-pagehead__actions">{% if perms.accounting.change_posting_rules %}<a href="{% url 'accounting:roles' %}" class="ui-btn ui-btn--ghost">Cuentas por rol</a>{% endif %}</div></div>
+<p class="ui-help">Operaciones que se guardaron bien pero no pudieron generar su asiento. Corregí la causa y reprocesá.</p>
+<form method="post">{% csrf_token %}
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Fecha</th><th scope="col">Operación</th><th scope="col">Motivo</th><th scope="col">Intentos</th></tr></thead>
+<tbody>{% for p in pending %}<tr><td>{{ p.created_at|date:"d/m/Y H:i" }}</td><td>{{ p.payload.description }}</td><td>{{ p.error }}</td><td>{{ p.attempts }}</td></tr>
+{% empty %}<tr><td colspan="4">No hay asientos pendientes.</td></tr>{% endfor %}</tbody></table></div>
+{% if pending %}<div class="ui-pagehead__actions" style="margin-top:1rem"><button class="ui-btn ui-btn--primary">Reprocesar todos</button></div>{% endif %}
+</form>
+{% endblock %}

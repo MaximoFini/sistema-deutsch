@@ -14,6 +14,7 @@ from django.core.paginator import Paginator
 from django.db.models import F
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
@@ -93,6 +94,7 @@ class QuestionListView(PanelPermissionRequiredMixin, ListView):
             warn_hours=settings.ML_QUESTION_WARNING_HOURS,
             connected=inbox.ml_connected(),
             querystring="",
+            first_pk=next((q.pk for q in ctx["questions"]), None),
         )
         return ctx
 
@@ -139,6 +141,18 @@ class QuestionDetailView(PanelPermissionRequiredMixin, View):
                 "saved_replies": SavedReply.objects.filter(is_active=True) if can_answer else [],
                 "warn_before": inbox.warning_limit(),
                 "max_length": QUESTION_MAX,
+                "back_url": reverse("ml:questions"),
+                "queue_left": inbox.unanswered_questions().exclude(pk=question.pk).count(),
+                "answered_line": (
+                    f"{question.answered_at:%d/%m %H:%M} · "
+                    + (
+                        f"por {question.answered_by.get_short_name()} desde el sistema"
+                        if question.answered_by
+                        else "desde Mercado Libre"
+                    )
+                    if question.answered_at
+                    else "desde Mercado Libre"
+                ),
             },
             status=status,
         )
@@ -214,10 +228,8 @@ class SavedReplyForm(forms.ModelForm):
         model = SavedReply
         fields = ["title", "text"]
         widgets = {
-            "title": forms.TextInput(attrs={"class": "w-full rounded border border-stone-300 px-2 py-2"}),
-            "text": forms.Textarea(
-                attrs={"rows": 4, "class": "w-full rounded border border-stone-300 px-2 py-2"}
-            ),
+            "title": forms.TextInput(attrs={"class": "ui-input"}),
+            "text": forms.Textarea(attrs={"rows": 4, "class": "ui-textarea"}),
         }
 
 
@@ -341,6 +353,7 @@ class ThreadDetailView(PanelPermissionRequiredMixin, View):
                 if request.user.has_perm("conversations.send_message")
                 else [],
                 "max_length": MAX_LENGTH,
+                "back_url": reverse("ml:threads"),
             },
             status=status,
         )

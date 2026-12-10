@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Centros de costo · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Centros de costo</h1></div>
+<p class="ui-help">Dos niveles: el centro y sus ítems. Los pedidos toman el centro de su canal (Mercado Libre y Tiendanube: Online; mayorista: Mayorista; mostrador: Local). No se borra un centro con ítems ni con movimientos.</p>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Centro</th><th scope="col">Ítems</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+<tbody>{% for c in centers %}<tr><td>{{ c.name }}</td>
+  <td>{% for i in c.items.all %}{{ i.name }}
+    <form method="post" action="{% url 'accounting:cost_center_delete' i.pk %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--sm ui-btn--ghost" aria-label="Borrar {{ i.name }}">Borrar</button></form>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+  <td><form method="post" action="{% url 'accounting:cost_center_delete' c.pk %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--sm ui-btn--ghost">Borrar centro</button></form></td></tr>{% endfor %}</tbody></table></div>
+<h2 style="margin-top:1.5rem">Agregar</h2>
+<form method="post" class="ui-panel ui-stack" style="max-width: 32rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.name %}
+  {% ui_field form.parent %}
+  {% ui_field form.order %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button></div>
+</form>
+{% endblock %}

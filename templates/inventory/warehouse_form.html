@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{% if object %}Editar{% else %}Nuevo{% endif %} depósito · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'inventory:warehouses' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a los depósitos</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if object %}Editar {{ object.name }}{% else %}Nuevo depósito{% endif %}</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.code %}
+  {% ui_field form.name %}
+  {% ui_field form.address %}
+  {% ui_field form.contact_phone %}
+  {% ui_field form.contact_email %}
+  <label class="ui-check-row">{{ form.is_default }} <span>{{ form.is_default.label }}</span></label>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button><a href="{% url 'inventory:warehouses' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

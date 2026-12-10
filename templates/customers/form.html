@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{% if customer %}{{ customer }}{% else %}Nuevo cliente{% endif %} · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if customer %}{{ customer }}{% else %}Nuevo cliente{% endif %}</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'customers:list' %}" class="ui-btn ui-btn--ghost">Volver</a></div></div>
+<form method="post" class="ui-panel ui-stack" style="max-width:48rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% if form.fiscal_locked %}<p class="ui-help" role="status"><strong>Los datos fiscales son de Contabilium.</strong> Acá se editan el vendedor, el descuento, el plazo, la lista, el crédito y las etiquetas.</p>{% endif %}
+  <h2>Datos fiscales</h2>
+  {% ui_field form.legal_name %}{% ui_field form.trade_name %}
+  {% ui_field form.vat_condition %}{% ui_field form.personeria %}{% ui_field form.tax_id_type %}{% ui_field form.tax_id %}
+  <div><button name="consultar_arca" value="1" class="ui-btn ui-btn--ghost" formnovalidate>Consultar ARCA</button>
+  <span class="ui-help">Completa razón social, condición de IVA y domicilio con el CUIT.</span></div>
+  <h2>Domicilio fiscal</h2>
+  {% ui_field form.street %}{% ui_field form.number %}{% ui_field form.floor %}{% ui_field form.city %}{% ui_field form.province %}{% ui_field form.postal_code %}
+  <h2>Contacto</h2>
+  {% ui_field form.email %}{% ui_field form.billing_email %}{% ui_field form.phone %}{% ui_field form.internal_code %}{% ui_field form.tags_text %}
+  <h2>Comercial</h2>
+  {% ui_field form.kind %}{% ui_field form.price_list %}{% ui_field form.seller %}{% ui_field form.fixed_discount_pct %}{% ui_field form.due_days %}
+  {% ui_field form.credit_enabled %}{% ui_field form.credit_limit %}{% ui_field form.is_active %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button></div>
+</form>
+{% endblock %}

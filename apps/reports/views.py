@@ -97,9 +97,19 @@ class SummaryView(ReportView):
 
     def get_context_data(self, **kwargs):
         by_day = queries.sales_by_day(self.f)
+        # La misma serie del gráfico en forma de tabla: es la alternativa accesible (M10-11).
+        table_rows = [
+            {
+                "label": label,
+                "values": [s["values"][i] for s in by_day["series"]],
+                "total": sum(s["values"][i] for s in by_day["series"]),
+            }
+            for i, label in enumerate(by_day["labels"])
+        ]
         return super().get_context_data(
             kpis=queries.kpis(self.f),
             by_day=by_day,
+            table_rows=table_rows,
             share=queries.channel_share(self.f, by_day),
             heat=queries.heatmap(self.f),
             hours=range(24),

@@ -5,7 +5,7 @@ Uso: `{% load ui %}` y después `{% icon "truck" %}`, `{% status_chip order.stat
 `templates/ui/components/` que se usan con `{% include ... with ... %}` (ver /estilo/).
 """
 
-from django import template
+from django import forms, template
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -49,6 +49,16 @@ def ui_field(field, help_text: str = ""):
     help_text = help_text or getattr(field, "help_text", "")
     described = [f"{field.auto_id}-help"] if help_text else []
     attrs = {}
+    widget = field.field.widget
+    current = widget.attrs.get("class", "")
+    if "ui-" not in current:  # el control toma el estilo del sistema si el formulario no lo trae
+        if isinstance(widget, forms.CheckboxInput):
+            base = "ui-check"
+        elif isinstance(widget, forms.Textarea):
+            base = "ui-textarea"
+        else:
+            base = "ui-input"
+        attrs["class"] = f"{current} {base}".strip()
     if field.errors:
         described.append(f"{field.auto_id}-error")
         attrs["aria-invalid"] = "true"

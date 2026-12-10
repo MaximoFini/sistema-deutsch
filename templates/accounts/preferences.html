@@ -25,6 +25,10 @@
       <p class="ui-help">{{ form.density.help_text }}</p>
       {% for radio in form.density %}<label style="display:flex; gap:.5rem; align-items:center; min-height:2rem">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}
     </fieldset>
+    <fieldset class="ui-field">
+      <legend class="ui-label">Atajos de teclado</legend>
+      <label style="display:flex; gap:.5rem; align-items:flex-start">{{ form.shortcuts_enabled }}<span>Usar atajos de teclado<br><span class="ui-help">{{ form.shortcuts_enabled.help_text }}</span></span></label>
+    </fieldset>
     {% include "ui/components/button.html" with label="Guardar preferencias" variant="primary" %}
   </form>
 </div>

@@ -1,28 +1,31 @@
 {% extends "base.html" %}
-{% load ml %}
+{% load ml ui %}
 {% block title %}Mensajes · Mercado Libre{% endblock %}
 {% block content %}
-<h1 class="text-xl font-semibold">Mensajes postventa</h1>
-<p class="mb-3 text-sm text-stone-600">Una fila por venta. Primero las que tienen mensajes sin leer.{% if not show_old and not only_unread %} Se muestran las de los últimos {{ recent_days }} días y todas las que tienen mensajes sin leer.{% endif %}</p>
-<div class="mb-4 flex flex-wrap gap-2 text-sm">
-  <a href="{% url 'ml:threads' %}" class="rounded-full border px-3 py-1.5 {% if not only_unread %}bg-stone-900 text-white{% endif %}">Todas</a>
-  <a href="?sin_leer=1" class="rounded-full border px-3 py-1.5 {% if only_unread %}bg-stone-900 text-white{% endif %}">Solo sin leer</a>
-</div>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Mensajes postventa</h1></div>
+{% include "ui/components/help.html" with text="Hay una fila por venta. Arriba van las conversaciones con mensajes sin leer, de la más vieja a la más nueva. Abrí una, respondé con una respuesta guardada y enviá." %}
+<nav class="ui-tabs" aria-label="Filtro de mensajes">
+  <a href="{% url 'ml:threads' %}" class="ui-tab"{% if not only_unread %} aria-current="page"{% endif %}>Todas</a>
+  <a href="?sin_leer=1" class="ui-tab"{% if only_unread %} aria-current="page"{% endif %}>Solo sin leer</a>
+</nav>
 {% include "conversations/_disconnected.html" %}
-<div class="grid gap-2">
+{% if not show_old and not only_unread %}<p class="ui-muted" role="status">Se muestran las de los últimos {{ recent_days }} días y todas las que tienen mensajes sin leer.</p>{% endif %}
+<ul class="ui-queue">
   {% for t in threads %}
-  <a href="{% url 'ml:thread' t.thread_key %}" class="block rounded-lg border bg-white p-3 hover:border-stone-400 {% if t.unread %}border-sky-300{% else %}border-stone-200{% endif %}">
-    <div class="flex items-center justify-between gap-2">
-      <strong class="truncate">{% if t.document %}{{ t.document.customer|default:"Comprador sin datos" }}{% else %}Conversación {{ t.thread_key }}{% endif %}</strong>
-      {% if t.unread %}<span class="flex-none rounded-full bg-sky-600 px-2 text-xs text-white">{{ t.unread }} sin leer</span>{% endif %}
-    </div>
-    <p class="text-xs text-stone-500">{% if t.document %}{{ t.document.channel_reference|default:t.document }}{% else %}pedido no encontrado{% endif %} · {{ t.last_sent|date:"d/m H:i" }} ({{ t.last_sent|ago }})</p>
-    <p class="mt-1 truncate text-sm {% if t.unread %}font-medium{% else %}text-stone-600{% endif %}">{% if not t.last_from_buyer %}Vos: {% endif %}{{ t.last_text|default:"(adjunto)" }}</p>
-  </a>
+  <li>
+    <a href="{% url 'ml:thread' t.thread_key %}" class="ui-qitem{% if t.unread %} ui-qitem--unread{% endif %}">
+      <span class="ui-qitem__body">
+        <span class="ui-qitem__title">{% if t.document %}{{ t.document.customer|default:"Comprador sin datos" }}{% else %}Conversación {{ t.thread_key }}{% endif %}</span>
+        <span class="ui-qitem__meta">{% if t.document %}{{ t.document.channel_reference|default:t.document }}{% else %}pedido no encontrado{% endif %} · {{ t.last_sent|date:"d/m H:i" }}</span>
+        <span class="ui-qitem__meta{% if t.unread %} ui-strong{% endif %}">{% if not t.last_from_buyer %}Vos: {% endif %}{{ t.last_text|default:"(adjunto)"|truncatechars:140 }}</span>
+      </span>
+      <span class="ui-age">{% if t.unread %}{% chip t.unread|stringformat:"s"|add:" sin leer" "info" "message" %}{% else %}{{ t.last_sent|ago }}{% endif %}</span>
+    </a>
+  </li>
   {% empty %}
-  <p class="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">{% if only_unread %}No hay mensajes sin leer.{% else %}Todavía no hay conversaciones.{% endif %}</p>
+  <li>{% if only_unread %}{% include "ui/components/empty.html" with title="No hay mensajes sin leer" icon="check" %}{% else %}{% include "ui/components/empty.html" with title="Todavía no hay conversaciones" text="Cuando un comprador escriba, aparece acá." icon="message" %}{% endif %}</li>
   {% endfor %}
-</div>
-{% include "_pagination.html" with noun="conversaciones" %}
-{% if older_exist %}<p class="mt-4 text-center text-sm"><a href="?viejas=1" class="underline">Ver más viejas</a> (sin mensajes en los últimos {{ recent_days }} días)</p>{% elif show_old %}<p class="mt-4 text-center text-sm"><a href="{% url 'ml:threads' %}" class="underline">Ver solo las recientes</a></p>{% endif %}
+</ul>
+{% include "ui/components/pagination.html" %}
+{% if older_exist %}<p class="ui-small" style="text-align:center"><a href="?viejas=1" class="ui-link">Ver más viejas</a> (sin mensajes en los últimos {{ recent_days }} días)</p>{% elif show_old %}<p class="ui-small" style="text-align:center"><a href="{% url 'ml:threads' %}" class="ui-link">Ver solo las recientes</a></p>{% endif %}
 {% endblock %}

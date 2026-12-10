@@ -1,88 +1,89 @@
 {% extends "base.html" %}
-{% load ml %}
+{% load ml ui %}
 {% block title %}Pregunta · Mercado Libre{% endblock %}
 {% block content %}
-<a href="{% url 'ml:questions' %}" class="text-sm underline">← Preguntas</a>
+<a href="{% url 'ml:questions' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a la lista de preguntas</span></a>
 {% include "conversations/_disconnected.html" %}
-<div class="mt-2 grid gap-4 lg:grid-cols-2">
-  <section class="space-y-4">
-    <div class="rounded-lg border border-stone-200 bg-white p-4">
-      <p class="text-xs {% if can_answer and question.asked_at and question.asked_at < warn_before %}font-semibold text-red-700{% else %}text-stone-500{% endif %}">
-        {{ question.asked_at|ago }}{% if question.asker_nickname %} · {{ question.asker_nickname }}{% endif %} · {{ question.get_status_display }}
+<div class="ui-split">
+  <section class="ui-stack">
+    <div class="ui-panel">
+      <p class="ui-small {% if can_answer and question.asked_at and question.asked_at < warn_before %}ui-age--critical ui-strong{% else %}ui-muted{% endif %}">
+        {{ question.asked_at|ago }}{% if question.asker_nickname %} · {{ question.asker_nickname }}{% endif %} · {{ question.get_status_display }}{% if can_answer and queue_left %} · quedan {{ queue_left }} más en la cola{% endif %}
       </p>
-      <p class="mt-1 text-lg font-medium">{{ question.text }}</p>
+      <p class="ui-strong" style="font-size: var(--ui-text-lg, 1.125rem)">{{ question.text }}</p>
       {% if question.status == "answered" %}
-        <div class="mt-3 rounded bg-emerald-50 p-3 text-sm">
-          <p class="text-xs text-emerald-800">Respondida {{ question.answered_at|date:"d/m H:i"|default:"" }} · {% if question.answered_by %}por {{ question.answered_by.get_short_name }} desde el sistema{% else %}desde Mercado Libre{% endif %}</p>
-          {% if question.answer_text %}<p class="mt-1">{{ question.answer_text }}</p>{% else %}<p class="mt-1 italic text-stone-600">Respondida desde Mercado Libre (el texto llega en la próxima sincronización).</p>{% endif %}
-        </div>
+        {% include "ui/components/alert.html" with tone="success" title="Respondida" text=answered_line %}
+        {% if question.answer_text %}<p class="ui-panel__title">{{ question.answer_text }}</p>{% else %}<p class="ui-muted">Respondida desde Mercado Libre (el texto llega en la próxima sincronización).</p>{% endif %}
       {% elif question.status == "error" and question.answer_error %}
-        <p class="mt-3 rounded bg-red-50 p-3 text-sm text-red-800">El último intento de respuesta falló: {{ question.answer_error }}</p>
+        {% include "ui/components/alert.html" with tone="danger" title="El último intento de respuesta falló" text=question.answer_error %}
       {% elif question.status == "deleted" %}
-        <p class="mt-3 rounded bg-stone-100 p-3 text-sm">La pregunta fue borrada en Mercado Libre y salió de la bandeja.{% if question.draft_answer %} Lo que escribiste quedó guardado abajo.{% endif %}</p>
+        {% include "ui/components/alert.html" with tone="info" title="La pregunta fue borrada en Mercado Libre" text="Salió de la bandeja. Si habías escrito algo, quedó guardado abajo." %}
       {% elif question.status == "banned" or question.status == "closed" %}
-        <p class="mt-3 rounded bg-stone-100 p-3 text-sm">Esta pregunta ya no se puede responder ({{ question.get_status_display|lower }}).</p>
+        {% include "ui/components/alert.html" with tone="info" title="Esta pregunta ya no se puede responder" text=question.get_status_display %}
       {% endif %}
     </div>
 
-    <div class="rounded-lg border border-stone-200 bg-white p-4">
+    <div class="ui-panel">
       {% if can_answer %}
-        <h2 class="mb-2 font-semibold">Tu respuesta</h2>
-        {% include "conversations/_reply_form.html" with button="Enviar respuesta" placeholder="Escribí la respuesta para el comprador" %}
+        <h2 class="ui-panel__title">Tu respuesta</h2>
+        {% include "conversations/_reply_form.html" with button="Enviar y pasar a la siguiente" placeholder="Escribí la respuesta para el comprador" back_url=back_url %}
       {% else %}
-        {% if error %}<div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{{ error }}</div>{% endif %}
-        {% if text %}<h2 class="mb-1 text-sm font-semibold">Lo que habías escrito</h2><p class="whitespace-pre-line rounded bg-stone-50 p-2 text-sm">{{ text }}</p>{% endif %}
-        {% if not perms.conversations.answer_question %}<p class="text-sm text-stone-500">No tenés permiso para responder preguntas.</p>{% endif %}
+        {% if error %}{% include "ui/components/alert.html" with tone="danger" title="No se pudo enviar" text=error summary=True %}{% endif %}
+        {% if text %}<h2 class="ui-panel__title">Lo que habías escrito</h2><p class="ui-muted" style="white-space: pre-line">{{ text }}</p>{% endif %}
+        {% if not perms.conversations.answer_question %}<p class="ui-muted">No tenés permiso para responder preguntas.</p>{% endif %}
       {% endif %}
     </div>
 
     {% if ctx.previous %}
-    <div class="rounded-lg border border-stone-200 bg-white p-4 text-sm">
-      <h2 class="mb-2 font-semibold">Preguntas anteriores de esta publicación</h2>
-      <ul class="space-y-3">
+    <div class="ui-panel ui-small">
+      <h2 class="ui-panel__title">Preguntas anteriores de esta publicación</h2>
+      <ul class="ui-stack">
         {% for p in ctx.previous %}
-        <li><p class="font-medium">{{ p.text }}</p><p class="text-stone-700">↳ {{ p.answer_text|default:"Respondida desde Mercado Libre (el texto llega en la próxima sincronización)" }}</p><p class="text-xs text-stone-500">{{ p.answered_at|date:"d/m/Y" }}</p></li>
+        <li><p class="ui-strong">{{ p.text }}</p><p>↳ {{ p.answer_text|default:"Respondida desde Mercado Libre (el texto llega en la próxima sincronización)" }}</p><p class="ui-muted">{{ p.answered_at|date:"d/m/Y" }}</p></li>
         {% endfor %}
       </ul>
     </div>
     {% endif %}
   </section>
 
-  <section class="space-y-4">
-    <div class="rounded-lg border border-stone-200 bg-white p-4 text-sm">
+  <section class="ui-stack">
+    <div class="ui-panel ui-small">
       {% if ctx.listing %}
-      <div class="flex gap-3">
-        {% if ctx.picture %}<img src="{{ ctx.picture }}" alt="" class="h-20 w-20 flex-none rounded object-cover">{% endif %}
-        <div class="min-w-0">
-          <p class="font-medium">{{ ctx.listing.title }}</p>
-          <p class="text-xs text-stone-500">{{ ctx.listing.external_id }} · {{ ctx.listing.status|listing_status }}{% if ctx.listing.price %} · ${{ ctx.listing.price|floatformat:"2g" }}{% endif %}</p>
-          {% if ctx.listing.permalink %}<a href="{{ ctx.listing.permalink }}" target="_blank" rel="noopener" class="text-xs underline">Ver en Mercado Libre ↗</a>{% endif %}
+      <div class="ui-qitem" style="border:0;padding:0">
+        {% if ctx.picture %}<img src="{{ ctx.picture }}" alt="" class="ui-qitem__pic">{% endif %}
+        <div class="ui-qitem__body">
+          <p class="ui-strong">{{ ctx.listing.title }}</p>
+          <p class="ui-muted">{{ ctx.listing.external_id }} · {{ ctx.listing.status|listing_status }}{% if ctx.listing.price %} · ${{ ctx.listing.price|floatformat:"2g" }}{% endif %}</p>
+          {% if ctx.listing.permalink %}<a href="{{ ctx.listing.permalink }}" target="_blank" rel="noopener" class="ui-link">Ver en Mercado Libre ↗</a>{% endif %}
         </div>
       </div>
-      <h2 class="mb-1 mt-4 font-semibold">Stock por talle y color</h2>
-      <table class="w-full">
-        <thead class="text-left text-xs text-stone-500"><tr><th class="py-1">Variante</th><th>SKU</th><th class="text-right">En ML</th><th class="text-right">En el depósito</th></tr></thead>
+      <h2 class="ui-panel__title" style="margin-top: var(--ui-space-4)">Stock por talle y color</h2>
+      <div class="ui-table-wrap">
+      <table class="ui-table">
+        <caption class="sr-only">Stock por variante, en Mercado Libre y en el depósito</caption>
+        <thead><tr><th scope="col">Variante</th><th scope="col">SKU</th><th scope="col" class="ui-num">En ML</th><th scope="col" class="ui-num">En el depósito</th></tr></thead>
         <tbody>
         {% for v in ctx.variations %}
-          <tr class="border-t border-stone-100">
-            <td class="py-1">{{ v.label }}</td>
-            <td class="font-mono text-xs">{% if v.variant %}<a href="{% url 'catalog:detail' v.variant.pk %}" class="underline">{{ v.sku }}</a>{% else %}{{ v.sku|default:"—" }}{% endif %}</td>
-            <td class="text-right tabular-nums {% if v.ml_stock == 0 %}text-red-700{% endif %}">{{ v.ml_stock|default_if_none:"—" }}</td>
-            <td class="text-right tabular-nums">{% if v.variant %}{% if v.catalog_stock is None %}<span class="text-xs text-stone-500">sin dato</span>{% else %}{{ v.catalog_stock|floatformat:"-2" }}{% endif %}{% else %}<span class="text-xs text-stone-500">sin vincular</span>{% endif %}</td>
+          <tr>
+            <td>{{ v.label }}</td>
+            <td class="ui-mono">{% if v.variant %}<a href="{% url 'catalog:detail' v.variant.pk %}" class="ui-link">{{ v.sku }}</a>{% else %}{{ v.sku|default:"—" }}{% endif %}</td>
+            <td class="ui-num">{{ v.ml_stock|default_if_none:"—" }}{% if v.ml_stock == 0 %} <span class="ui-muted">(agotado)</span>{% endif %}</td>
+            <td class="ui-num">{% if v.variant %}{% if v.catalog_stock is None %}<span class="ui-muted">sin dato</span>{% else %}{{ v.catalog_stock|floatformat:"-2" }}{% endif %}{% else %}<span class="ui-muted">sin vincular</span>{% endif %}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="4" class="py-2 text-stone-500">Sin variaciones cargadas.</td></tr>
+          <tr><td colspan="4" class="ui-muted">Sin variaciones cargadas.</td></tr>
         {% endfor %}
         </tbody>
       </table>
+      </div>
       {% else %}
-      <p class="text-stone-500">La publicación {{ question.item_external_id|default:"" }} todavía no está importada en el sistema.</p>
+      <p class="ui-muted">La publicación {{ question.item_external_id|default:"" }} todavía no está importada en el sistema.</p>
       {% endif %}
     </div>
 
     {% if ctx.size_chart_pending %}
     <div hx-get="{% url 'ml:question_size_chart' question.pk %}" hx-trigger="load" hx-swap="outerHTML">
-      <p class="rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-500">Cargando guía de talles…</p>
+      <p class="ui-panel ui-muted ui-small">Cargando guía de talles…</p>
     </div>
     {% else %}
     {% include "conversations/_size_chart.html" with chart=ctx.size_chart %}

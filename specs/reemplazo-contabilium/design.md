@@ -1,0 +1,66 @@
+# Design: Reemplazo de Contabilium (módulo M11)
+
+**Status:** En curso (2026-12-10)
+**Last updated:** 2026-12-10
+**Requirements:** [requirements.md](./requirements.md) · **Tasks:** [tasks.md](./tasks.md)
+
+## 1. Principios de diseño
+
+1. **Un dueño por dato.** `core.DataSource` dice si stock, precio, producto, cliente o factura son de Contabilium o del sistema. Hoy todo es de Contabilium (valor seguro por defecto). Toda pantalla o servicio que edite esos datos consulta `apps.core.sources`: si el dueño es externo, **no escribe** y la pantalla avisa.
+   - Stock: `apps.inventory.documents`/`orders` solo actúan si el sistema es el dueño.
+   - Precios: `pricing.services.prices_editable()`. Los costos se guardan siempre (Contabilium no los entrega), pero no recalculan precios mientras el precio sea de Contabilium.
+   - Clientes: con Contabilium como dueño, la ficha solo edita los datos comerciales internos (vendedor, descuento, plazo, lista, crédito, etiquetas) y no se puede crear un cliente.
+2. **Nada se pisa.** Precios, costos y asientos son filas con vigencia o contraasientos; nunca se actualiza una fila cerrada.
+3. **Los módulos no se importan entre sí para contabilizar.** Cada módulo publica un `AccountingEvent`; `apps.accounting` no importa modelos de ventas, inventario, mayorista, integraciones, catálogo ni clientes (hay un test que lo exige).
+4. **Apagado por defecto y sin fallar.** Con `ACCOUNTING_ENABLED=false`, `post_event` no escribe ni falla. Con el módulo encendido, una cuenta faltante, un asiento descuadrado o un período cerrado dejan el evento en pendientes con una alerta, y la operación de negocio sigue.
+5. **Nada escribe en los canales.** Costos, precios, listas y aumentos masivos tocan solo la base del sistema; la escritura a Tiendanube y Mercado Libre sigue detrás del interruptor por canal y `ALLOW_CHANNEL_WRITES` (regla de oro, ADR 0001).
+
+## 2. Mapa de apps
+
+| App | Qué agrega M11 |
+|---|---|
+| `core` | `CompanySettings` (datos fiscales, redondeos, `price_rounding`), `sources`, `company` |
+| `accounts` | roles y permisos por módulo, dos pasos por email, comisión y descuento máximo, restricción por depósito |
+| `inventory` | depósitos, ajustes, transferencias, importadores CSV, reservas y consumo por pedido, servicios sin stock |
+| `accounting` | plan de cuentas, roles de cuenta, reglas, centros de costo, motor de eventos, asientos, pendientes |
+| `pricing` | `VariantCost`, `VariantPricing`, listas automáticas, aumento masivo, promedio ponderado |
+| `catalog` | `Rubro` (dos niveles), `Product.kind` y `Product.rubro` |
+| `customers` | ficha comercial y fiscal, reglas de documento, consulta de padrón (`padron.py`) |
+| `sales` | `SalesDocument.seller`, `SalesLine.unit_cost`, descuento fijo en pedidos manuales |
+| `wholesale` | descuento fijo del cliente en catálogo, carrito y checkout (`Context.discount_pct`) |
+
+## 3. Costo y precio (RC-03)
+
+- `VariantCost`: costo sin IVA con `valid_from`, origen (manual, compra, aumento masivo, importación) y usuario.
+- `VariantPricing`: rentabilidad % e IVA de la variante. Con rentabilidad y costo, el precio de la lista **MINORISTA** se fija en `(costo × (1 + rent)) × (1 + IVA)`, redondeado al múltiplo de `CompanySettings.price_rounding` (19.400 para costo 10.000, 60 %, 21 %, redondeo 100). Sin costo, la rentabilidad no se aplica sola (compondría el precio en cada guardado).
+- `PriceList.base_list` + `auto_pct`: lista automática. `set_price` actualiza en el mismo momento las listas automáticas que cuelgan de la lista modificada. Una lista automática no puede ser base de otra ni de sí misma.
+- Promedio ponderado: `weighted_average` y `register_purchase_cost` (lo llamará compras, RC-09, con el físico previo).
+- Aumento masivo: `mass_changes` calcula sin escribir y `apply_mass_changes` aplica en una transacción. Pide al menos un filtro; sobre una lista automática no se permite.
+- Permisos: `pricing.view_cost`, `pricing.change_pricing`, `pricing.mass_update_prices` (solo Administrador).
+
+## 4. Cliente (RC-03)
+
+- Reglas de documento en `customers.rules.check_document`: Responsable inscripto y IVA no alcanzado solo con CUIT; persona jurídica solo con CUIT; CUIT de 11 dígitos. Se validan en el formulario, no en el modelo, para no romper las importaciones.
+- Padrón de ARCA: `customers.padron.lookup`. Sin certificado responde "no disponible" y la ficha se completa a mano. Con certificado, `ARCA_PADRON_BACKEND` apunta a una función `(cuit) -> dict | None`.
+- Descuento fijo: se aplica al armar la línea (pedido manual sin precio escrito a mano; catálogo, carrito y checkout mayorista). El vendedor asignado se copia al documento.
+
+## 5. Contabilidad (RC-02)
+
+- `AccountingEvent` (dataclass inmutable): tipo, `source_key`, fecha, componentes, cuentas a sobrescribir por rol, centro de costo, moneda y tercero.
+- `PostingRule` define las líneas (lado, rol, componente) de cada uno de los 22 tipos de evento. `AccountRole` enlaza cada rol con una cuenta del plan.
+- Reglas del motor: idempotente por `source_key`; diferencias de hasta 0,05 van a la cuenta `redondeo`; el centro de costo se guarda solo en cuentas de resultado; los asientos automáticos no se editan (`JournalEntry.save` y `JournalLine.save` lanzan `ValueError`); `assert_open` rechaza fechas hasta la de restricción.
+- Centros de costo: General, Local, Online y Mayorista; Mercado Libre y Tiendanube caen en Online, el mayorista en Mayorista y el mostrador en Local.
+
+## 6. Configuración
+
+| Variable | Para qué | Por defecto |
+|---|---|---|
+| `ACCOUNTING_ENABLED` | enciende el motor contable | `false` |
+| `ARCA_PADRON_BACKEND` | ruta de la función que consulta el padrón de ARCA | vacío (no disponible) |
+| `ALLOW_CHANNEL_WRITES` | segunda llave de la regla de oro | `false` |
+
+## 7. Qué falta conectar
+
+- Ventas, compras y caja todavía **no publican eventos** a `post_event`.
+- `register_purchase_cost` espera a RC-09; la factura electrónica espera el certificado (RC-05).
+- Combos, filtro por proveedor en el aumento masivo y migración de los 14 rubros de Contabilium.

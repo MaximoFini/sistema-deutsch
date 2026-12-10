@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Datos de la empresa · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-body" style="background: transparent; max-width: 52rem">
+  <h1 class="ui-h1">Datos de la empresa</h1>
+  <p class="ui-muted" style="margin: 0.25rem 0 1.5rem">Estos datos salen en los comprobantes, remitos y recibos. Se cargan una sola vez, acá.</p>
+  {% form_errors form %}
+  <form method="post" enctype="multipart/form-data" class="ui-card" style="padding: 1.25rem; display: grid; gap: 1rem">{% csrf_token %}
+    {% for field in form %}
+      {% if field.name != "confirm_vat_change" %}
+      <div class="ui-field{% if field.errors %} ui-field--error{% endif %}">
+        <label class="ui-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<p class="ui-help">{{ field.help_text }}</p>{% endif %}
+        {% if field.errors %}<p class="ui-error">{{ field.errors|join:" " }}</p>{% endif %}
+        {% if field.name == "logo" and form.instance.logo %}<p class="ui-help">Logo actual: {{ form.instance.logo.name }}</p>{% endif %}
+      </div>
+      {% endif %}
+    {% endfor %}
+    <fieldset class="ui-field{% if form.confirm_vat_change.errors %} ui-field--error{% endif %}">
+      <legend class="ui-label">Cambio de condición frente al IVA</legend>
+      <label style="display:flex; gap:.5rem; align-items:flex-start">{{ form.confirm_vat_change }}<span>{{ form.confirm_vat_change.label }}<br><span class="ui-help">{{ form.confirm_vat_change.help_text }}</span></span></label>
+      {% if form.confirm_vat_change.errors %}<p class="ui-error">{{ form.confirm_vat_change.errors|join:" " }}</p>{% endif %}
+    </fieldset>
+    {% include "ui/components/button.html" with label="Guardar" variant="primary" %}
+  </form>
+</div>
+{% endblock %}

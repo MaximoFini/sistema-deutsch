@@ -13,5 +13,7 @@ urlpatterns = [
     path("contabilium/<int:pk>/", views.ContabiliumPreviewView.as_view(), name="contabilium_preview"),
     path("contabilium/<int:pk>/decidir/", views.ContabiliumDecisionView.as_view(), name="contabilium_decide"),
     path("stock-precios/", views.ChannelStockView.as_view(), name="channel_stock"),
+    path("rubros/", views.RubroView.as_view(), name="rubros"),
+    path("producto/<int:pk>/rubro/", views.ProductKindView.as_view(), name="product_kind"),
     path("calidad/", views.QualityView.as_view(), name="quality"),
 ]

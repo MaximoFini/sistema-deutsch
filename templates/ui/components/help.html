@@ -1,0 +1,4 @@
+{% load ui %}{% comment %}
+Ayuda en contexto: «¿Cómo se usa?». Abre y cierra con el teclado (Enter o Espacio) porque es un details/summary.
+Máximo 5 líneas. title opcional; lines: lista de textos; o text.
+{% endcomment %}<details class="ui-howto"><summary>{% icon "help" "ui-icon ui-icon--sm" %}<span>{{ title|default:"¿Cómo se usa?" }}</span></summary><div class="ui-howto__body">{% if text %}<p>{{ text }}</p>{% endif %}{% if lines %}<ul>{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}</div></details>

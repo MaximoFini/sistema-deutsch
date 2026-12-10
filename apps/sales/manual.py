@@ -1,7 +1,7 @@
 """Pedidos manuales: los que no vienen de ningún canal (US-3)."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -47,6 +47,14 @@ class ManualLine:
     variant: Variant
     quantity: Decimal
     unit_price: Decimal | None = None  # None = precio minorista vigente
+
+
+def apply_fixed_discount(price: Decimal, customer: Customer) -> Decimal:
+    """Descuento fijo de la ficha del cliente (RC-03): se aplica al precio de lista al armar la línea."""
+    pct = Decimal(customer.fixed_discount_pct or 0)
+    if pct <= 0:
+        return Decimal(price)
+    return (Decimal(price) * (1 - pct / 100)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
 def reference_price(variant: Variant) -> Decimal | None:
@@ -113,11 +121,13 @@ def create_manual_order(
         raise ManualOrderError("Elegí la forma de entrega.")
     for ml in lines:
         _validate_line(ml)
+    _check_max_discount(user, lines)
     now = timezone.now()
     doc = SalesDocument.objects.create(
         doc_type=SalesDocument.DocType.ORDER,
         channel=Channel.objects.get(code="manual"),
         customer=customer,
+        seller=customer.seller if customer.seller_id else None,
         status=states.NEW,
         status_changed_at=now,
         issued_at=now,
@@ -126,7 +136,11 @@ def create_manual_order(
     )
     doc.channel_reference = f"Manual #{doc.number}"
     for ml in lines:
-        price = ml.unit_price if ml.unit_price is not None else (reference_price(ml.variant) or Decimal(0))
+        price = (
+            ml.unit_price
+            if ml.unit_price is not None
+            else apply_fixed_discount(reference_price(ml.variant) or Decimal(0), customer)
+        )
         attrs = " / ".join(str(v) for v in ml.variant.attributes.values())
         SalesLine.objects.create(
             document=doc,
@@ -161,6 +175,25 @@ def create_manual_order(
     return doc
 
 
+def _check_max_discount(user, lines: list[ManualLine]) -> None:
+    """RC-01: un precio por debajo del de lista no puede superar el descuento máximo del usuario."""
+    limit = getattr(user, "max_discount_pct", None)
+    if limit is None:
+        return
+    for ml in lines:
+        if ml.unit_price is None:
+            continue
+        reference = reference_price(ml.variant)
+        if not reference:
+            continue
+        discount = (Decimal(reference) - Decimal(ml.unit_price)) / Decimal(reference) * 100
+        if discount > Decimal(limit):
+            raise ManualOrderError(
+                f"El precio de {ml.variant.sku} es un {discount:.1f} % menos que el de lista y tu límite de "
+                f"descuento es {limit} %. Pedile a un administrador que cargue el pedido."
+            )
+
+
 def _validate_line(ml: ManualLine) -> None:
     sku = ml.variant.sku
     try:
@@ -168,7 +201,7 @@ def _validate_line(ml: ManualLine) -> None:
     except (ArithmeticError, TypeError, ValueError):
         quantity = None
     if quantity is None or not quantity.is_finite() or quantity <= 0:
-        raise ManualOrderError(f"La cantidad de {sku} tiene que ser mayor a 0.")
+        raise ManualOrderError(f"La cantidad de {sku} tiene que ser mayor a 0. Poné 1 o más.")
     if quantity != quantity.to_integral_value():
         raise ManualOrderError(f"La cantidad de {sku} tiene que ser un número entero (sin decimales).")
     if ml.unit_price is not None:
@@ -184,7 +217,9 @@ def _validate_line(ml: ManualLine) -> None:
 
 def _set_invoice(doc: SalesDocument, invoiced: bool, number: str) -> None:
     if invoiced and not number.strip():
-        raise ManualOrderError("Indicá el número de comprobante de Contabilium.")
+        raise ManualOrderError(
+            "Falta el número de comprobante de Contabilium. Sin él no sabemos qué factura es."
+        )
     doc.invoiced_in_contabilium = invoiced
     doc.invoice_number = number.strip()[:40] if invoiced else ""
     doc.invoiced_at = (doc.invoiced_at or timezone.now()) if invoiced else None
@@ -201,7 +236,9 @@ def _require_manual(doc, user):
     if doc.is_historical:
         raise ManualOrderError("Pedido histórico importado de TiendaQuick: solo lectura, no se edita.")
     if not is_editable(doc):
-        raise ManualOrderError("Solo se edita cobro y facturación de pedidos manuales o mayoristas.")
+        raise ManualOrderError(
+            "En los pedidos de Tiendanube y Mercado Libre el cobro y la factura los informa el canal: no se editan acá."
+        )
 
 
 @transaction.atomic

@@ -1,27 +1,64 @@
 {% extends "base.html" %}
+{% load ui %}
 {% block title %}Avisos · Sistema Deutsch{% endblock %}
 {% block content %}
-<div class="mb-4 flex items-center justify-between">
-  <h1 class="text-xl font-semibold">Avisos</h1>
-  <div class="flex items-center gap-4 text-sm">
-    {% if request.GET.unread %}<a href="{% url 'alerts:list' %}" class="underline">Ver todos</a>{% else %}<a href="?unread=1" class="underline">Solo sin leer</a>{% endif %}
-    <form method="post" action="{% url 'alerts:mark_all_read' %}">{% csrf_token %}<button class="underline">Marcar todos como leídos</button></form>
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Avisos</h1>
+  <div class="ui-pagehead__actions">
+    {% if only_unread %}<a href="{% url 'alerts:list' %}" class="ui-btn ui-btn--secondary">Ver también los leídos</a>{% else %}<a href="?unread=1" class="ui-btn ui-btn--secondary">Solo sin leer</a>{% endif %}
+    {% if can_report %}<a href="{% url 'alerts:report' %}" class="ui-btn ui-btn--secondary">{% icon "chart" %}<span>Reporte mensual</span></a>{% endif %}
+    <form method="post" action="{% url 'alerts:mark_all_read' %}">{% csrf_token %}<button class="ui-btn ui-btn--secondary">{% icon "check" %}<span>Marcar todos como leídos</span></button></form>
   </div>
 </div>
-<ul class="divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
-  {% for r in receipts %}
-  <li class="flex items-start gap-3 px-4 py-3 {% if not r.read_at %}bg-amber-50{% endif %}">
-    <div class="flex-1">
-      <p class="font-medium">{{ r.alert.title }}</p>
-      {% if r.alert.body %}<p class="mt-1 text-sm text-stone-600">{{ r.alert.body|linebreaksbr }}</p>{% endif %}
-      <p class="mt-1 text-xs text-stone-500">{{ r.alert.created_at|date:"d/m/Y H:i" }} · {{ r.alert.alert_type.name }}{% if r.alert.link_url %} · <a href="{{ r.alert.link_url }}" class="underline">Ver</a>{% endif %}</p>
-    </div>
-    {% if not r.read_at %}
-    <form method="post" action="{% url 'alerts:mark_read' r.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="text-xs underline">Marcar leído</button></form>
+
+{% include "ui/components/help.html" with text="Crítico: pasó algo que no puede esperar. Atención: hay que hacer algo hoy. Informativo: una novedad, sin acción. Los avisos del mismo tipo se juntan en uno. «Ver» abre el detalle y lo marca como leído." %}
+<nav class="ui-levelbar" aria-label="Filtrar por nivel">
+  <a class="ui-filter-chip{% if not level %} ui-filter-chip--on{% endif %}" href="?{% if only_unread %}unread=1{% endif %}">Todos</a>
+  {% for code, label in levels %}<a class="ui-filter-chip{% if level == code %} ui-filter-chip--on{% endif %}" href="?nivel={{ code }}{% if only_unread %}&amp;unread=1{% endif %}">{{ label }}</a>{% endfor %}
+</nav>
+
+<section aria-labelledby="unread-title" class="ui-avisos">
+  <h2 class="ui-avisos__title" id="unread-title">Sin leer</h2>
+  {% for g in groups %}
+  <article class="ui-aviso ui-aviso--{{ g.level }}">
+    <header class="ui-aviso__head">
+      {% if g.level == "critical" %}{% include "ui/components/chip.html" with label="Crítico" tone="danger" icon="alert-triangle" %}{% elif g.level == "warning" %}{% include "ui/components/chip.html" with label="Atención" tone="warning" icon="alert-circle" %}{% else %}{% include "ui/components/chip.html" with label="Informativo" tone="info" icon="info" %}{% endif %}
+      <h3 class="ui-aviso__name">{% if g.items|length > 1 %}{{ g.items|length }} avisos: {% endif %}{{ g.type.name }}</h3>
+      <form method="post" action="{% url 'alerts:mark_all_read' %}" class="ui-aviso__mark">{% csrf_token %}<input type="hidden" name="tipo" value="{{ g.type.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="ui-btn ui-btn--ghost ui-btn--sm">Marcar {% if g.items|length > 1 %}leídos{% else %}leído{% endif %}</button></form>
+    </header>
+    {% if g.type.expected_action %}<p class="ui-help">Qué hacer: {{ g.type.expected_action }}</p>{% endif %}
+    {% with first=g.items.0 %}
+    <ul class="ui-aviso__list">
+      {% for r in g.items|slice:":5" %}
+      <li>
+        <span class="ui-aviso__item"><strong>{{ r.alert.title }}</strong>{% if r.alert.body %}<span class="ui-muted"> · {{ r.alert.body|truncatechars:140 }}</span>{% endif %}</span>
+        <span class="ui-subline">{{ r.alert.created_at|date:"d/m/Y H:i" }}{% if r.alert.link_url %} · <a class="ui-link" href="{% url 'alerts:open' r.pk %}">Ver</a>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if g.items|length > 5 %}
+    <details class="ui-more"><summary>Ver los otros {{ g.items|length|add:"-5" }}</summary>
+      <ul class="ui-aviso__list">{% for r in g.items|slice:"5:" %}<li><span class="ui-aviso__item"><strong>{{ r.alert.title }}</strong></span><span class="ui-subline">{{ r.alert.created_at|date:"d/m/Y H:i" }}{% if r.alert.link_url %} · <a class="ui-link" href="{% url 'alerts:open' r.pk %}">Ver</a>{% endif %}</span></li>{% endfor %}</ul>
+    </details>
     {% endif %}
-  </li>
+    {% endwith %}
+  </article>
   {% empty %}
-  <li class="px-4 py-6 text-center text-sm text-stone-500">No hay avisos.</li>
+  {% include "ui/components/empty.html" with title="No tenés avisos sin leer" text="Cuando pase algo que requiera tu atención, aparece acá y en la campana." %}
   {% endfor %}
-</ul>
+</section>
+
+{% if not only_unread %}
+<section aria-labelledby="read-title" class="ui-avisos">
+  <h2 class="ui-avisos__title" id="read-title">Leídos</h2>
+  <ul class="ui-aviso__read">
+    {% for r in receipts %}
+    <li><span class="ui-aviso__item"><strong>{{ r.alert.title }}</strong></span><span class="ui-subline">{{ r.alert.created_at|date:"d/m/Y H:i" }} · {{ r.alert.alert_type.name }}{% if r.alert.link_url %} · <a class="ui-link" href="{{ r.alert.link_url }}">Ver</a>{% endif %}</span></li>
+    {% empty %}
+    <li class="ui-muted">No hay avisos leídos.</li>
+    {% endfor %}
+  </ul>
+  {% include "ui/components/pagination.html" %}
+</section>
+{% endif %}
 {% endblock %}

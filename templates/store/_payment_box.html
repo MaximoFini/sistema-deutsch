@@ -17,7 +17,7 @@
 <form method="post" action="{% url 'store:receipt_upload' doc.number %}" enctype="multipart/form-data" class="mt-4 space-y-2">{% csrf_token %}
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <label class="st-label" for="receipt-file">{% if receipts %}Subir otro comprobante{% else %}Subí el comprobante de la transferencia{% endif %}</label>
-  <input id="receipt-file" type="file" name="file" required accept="image/jpeg,image/png,image/webp,application/pdf" class="block w-full text-sm" aria-describedby="receipt-help">
+  <input id="receipt-file" type="file" name="file" required accept="image/jpeg,image/png,image/webp,application/pdf" class="st-file" aria-describedby="receipt-help">
   <span class="st-help" id="receipt-help">Foto (JPG, PNG o WEBP) o PDF, hasta 10 MB.</span>
   <button type="submit" class="st-btn st-btn-primary" data-busy="Subiendo…">Subir comprobante</button>
 </form>

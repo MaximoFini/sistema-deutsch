@@ -1,58 +1,62 @@
 {% extends "reports/_layout.html" %}
-{% load reports %}
+{% load reports ui %}
 {% block report_title %}Resumen{% endblock %}
 {% block report %}
-<div class="mb-4 space-y-2 text-sm">
-  {% if kpis.net_pending %}
-    <div class="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{{ kpis.net_pending }} venta{{ kpis.net_pending|pluralize }} de Mercado Libre con neto pendiente: todavía falta la comisión o el costo de envío, así que el neto puede bajar un poco cuando se completen.</div>
-  {% endif %}
-  {% if f.channel != "mercadolibre" %}
-    <p class="text-stone-600">Tiendanube y manuales: sin comisiones del canal (el neto es igual al bruto).</p>
-  {% endif %}
-</div>
+{% if kpis.net_pending %}<div class="ui-alert ui-alert--warning" role="alert">{% icon "alert-circle" %}<div><p>{{ kpis.net_pending }} venta{{ kpis.net_pending|pluralize }} de Mercado Libre con neto pendiente: todavía falta la comisión o el costo de envío, así que el neto puede bajar un poco cuando se completen.</p></div></div>{% endif %}
+{% if f.channel != "mercadolibre" %}<p class="ui-help">Tiendanube y manuales: sin comisiones del canal (el neto es igual al bruto).</p>{% endif %}
 
-<div class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-  {% for k in kpis.items %}
-    <div class="rounded-lg border border-stone-200 bg-white p-3">
-      <p class="text-xs text-stone-500">{{ k.label }}</p>
-      <p class="mt-1 text-lg font-semibold md:text-xl">{% if k.kind == "money" %}{{ k.value|money }}{% else %}{{ k.value|num }}{% endif %}</p>
-      <p class="mt-1 text-xs {% if k.good is True %}text-emerald-700{% elif k.good is False %}text-red-700{% else %}text-stone-500{% endif %}">
-        {% if k.change is None %}Sin datos del período anterior{% elif k.change == 0 %}Igual que el período anterior{% else %}{% if k.change > 0 %}▲{% else %}▼{% endif %} {{ k.change|pct }} vs. período anterior{% endif %}
-      </p>
-      <p class="mt-0.5 text-xs {% if k.year_good is True %}text-emerald-700{% elif k.year_good is False %}text-red-700{% else %}text-stone-500{% endif %}">
-        {% if k.year_change is None %}Sin datos del año anterior{% elif k.year_change == 0 %}Igual que el mismo período del año anterior{% else %}{% if k.year_change > 0 %}▲{% else %}▼{% endif %} {{ k.year_change|pct }} vs. mismo período del año anterior{% endif %}
-      </p>
-    </div>
-  {% endfor %}
-</div>
+<ul class="ui-kpis" aria-label="Indicadores del período">
+  {% for k in kpis.items %}{% if k.key != "units" %}
+  <li class="ui-kpi">
+    <span class="ui-kpi__label">{{ k.label }}</span>
+    <span class="ui-kpi__value">{% if k.kind == "money" %}{{ k.value|money }}{% else %}{{ k.value|num }}{% endif %}</span>
+    <span class="ui-kpi__delta ui-kpi__delta--{% if k.good is True %}up{% elif k.good is False %}down{% else %}flat{% endif %}">
+      {% if k.change is None %}Sin datos del período anterior{% elif k.change == 0 %}= Igual que el período anterior{% else %}{% if k.change > 0 %}▲ Subió{% else %}▼ Bajó{% endif %} {{ k.change|pct }} vs. período anterior{% endif %}
+    </span>
+    <details class="ui-kpi__more"><summary>Ver contra el año anterior</summary>
+      <span class="ui-kpi__delta ui-kpi__delta--{% if k.year_good is True %}up{% elif k.year_good is False %}down{% else %}flat{% endif %}">
+        {% if k.year_change is None %}Sin datos del año anterior{% elif k.year_change == 0 %}= Igual que el mismo período del año anterior{% else %}{% if k.year_change > 0 %}▲ Subió{% else %}▼ Bajó{% endif %} {{ k.year_change|pct }} vs. mismo período del año anterior{% endif %}
+      </span>
+    </details>
+  </li>
+  {% endif %}{% endfor %}
+</ul>
 
-<div class="mb-6 grid gap-4 md:grid-cols-3">
-  <section class="rounded-lg border border-stone-200 bg-white p-3 md:col-span-2">
-    <h2 class="mb-2 font-semibold">Ventas por {% if by_day.bucket == "day" %}día{% elif by_day.bucket == "week" %}semana{% else %}mes{% endif %} y canal</h2>
+<div class="ui-split ui-split--wide">
+  <section class="ui-panel" aria-labelledby="ventas-dia">
+    <h2 class="ui-panel__title" id="ventas-dia">Ventas por {% if by_day.bucket == "day" %}día{% elif by_day.bucket == "week" %}semana{% else %}mes{% endif %} y canal</h2>
     {% if by_day.empty %}
-      <p class="py-10 text-center text-sm text-stone-500">No hay ventas en este período.</p>
+      {% include "ui/components/empty.html" with title="No hay ventas en este período" text="Probá con un período más largo." icon="chart" %}
     {% else %}
-      <div class="relative h-64 md:h-72"><canvas id="chart-days" aria-label="Ventas por día y canal" role="img"></canvas></div>
+      <div class="relative h-64 md:h-72"><canvas id="chart-days" aria-label="Ventas por {% if by_day.bucket == 'day' %}día{% elif by_day.bucket == 'week' %}semana{% else %}mes{% endif %} y canal. Los mismos datos están en la tabla de abajo." role="img"></canvas></div>
+      <details class="ui-chartdata">
+        <summary>Ver los datos del gráfico en una tabla</summary>
+        <div class="ui-table-wrap"><table class="ui-table">
+          <caption class="sr-only">Ventas por período y canal</caption>
+          <thead><tr><th scope="col">Período</th>{% for s in by_day.series %}<th scope="col" class="ui-num">{{ s.name }}</th>{% endfor %}<th scope="col" class="ui-num">Total</th></tr></thead>
+          <tbody>{% for r in table_rows %}<tr><th scope="row">{{ r.label }}</th>{% for v in r.values %}<td class="ui-num">{{ v|money }}</td>{% endfor %}<td class="ui-num ui-strong">{{ r.total|money }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+      </details>
     {% endif %}
   </section>
-  <section class="rounded-lg border border-stone-200 bg-white p-3">
-    <h2 class="mb-2 font-semibold">Participación por canal</h2>
+  <section class="ui-panel" aria-labelledby="canal-part">
+    <h2 class="ui-panel__title" id="canal-part">Participación por canal</h2>
     {% if share %}
-      <div class="relative mx-auto h-48 max-w-[16rem]"><canvas id="chart-share" aria-label="Participación de cada canal" role="img"></canvas></div>
-      <ul class="mt-3 space-y-1 text-sm">
+      <div class="relative mx-auto h-48 max-w-[16rem]"><canvas id="chart-share" aria-label="Participación de cada canal. El detalle está en la lista de abajo." role="img"></canvas></div>
+      <ul class="ui-barlist" style="margin-top: var(--ui-space-3)">
         {% for s in share %}
-          <li class="flex items-center justify-between gap-2"><span class="flex items-center gap-2"><span class="inline-block h-3 w-3 rounded-sm" style="background: {{ s.color }}"></span>{{ s.name }}</span><span class="text-stone-600">{{ s.total|money }} · {{ s.pct|pct }}</span></li>
+          <li class="ui-barlist__row" style="grid-template-columns: 8rem 1fr 7rem"><span><span class="ui-dot" style="background: {{ s.color }}" aria-hidden="true"></span> {{ s.name }}</span><span class="ui-barlist__bar" aria-hidden="true"><span class="ui-barlist__fill" style="width: {{ s.pct|floatformat:0 }}%"></span></span><span class="ui-barlist__value">{{ s.total|money }} · {{ s.pct|pct }}</span></li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="py-10 text-center text-sm text-stone-500">No hay ventas en este período.</p>
+      {% include "ui/components/empty.html" with title="No hay ventas en este período" icon="chart" %}
     {% endif %}
   </section>
 </div>
 
-<section class="mb-6 rounded-lg border border-stone-200 bg-white p-3">
-  <h2 class="mb-2 font-semibold">Días y horas pico</h2>
-  <p class="mb-2 text-xs text-stone-500">Pedidos por día de la semana y hora en que entraron (hora Argentina). Más oscuro = más pedidos.</p>
+<section class="ui-panel" style="margin-top: var(--ui-space-4)">
+  <h2 class="ui-panel__title">Días y horas pico</h2>
+  <p class="ui-help">Pedidos por día de la semana y hora en que entraron (hora Argentina). Más oscuro = más pedidos; el número de cada celda es la cantidad exacta.</p>
   {% include "reports/_heatmap.html" %}
 </section>
 
@@ -69,7 +73,8 @@ document.addEventListener("DOMContentLoaded", function () {
       type: "bar",
       data: {
         labels: data.labels,
-        datasets: data.series.map(s => ({ label: s.name, data: s.values, backgroundColor: s.color, borderRadius: 2 })),
+        // Borde oscuro en cada barra: se distingue por la forma y no solo por el tono (WCAG 1.4.1 / 1.4.11).
+        datasets: data.series.map(s => ({ label: s.name, data: s.values, backgroundColor: s.color, borderColor: "#1f2937", borderWidth: 1, borderRadius: 2 })),
       },
       options: {
         maintainAspectRatio: false,
@@ -91,7 +96,7 @@ document.addEventListener("DOMContentLoaded", function () {
       type: "doughnut",
       data: {
         labels: data.share.map(s => s.name),
-        datasets: [{ data: data.share.map(s => s.total), backgroundColor: data.share.map(s => s.color) }],
+        datasets: [{ data: data.share.map(s => s.total), backgroundColor: data.share.map(s => s.color), borderColor: "#1f2937", borderWidth: 1 }],
       },
       options: {
         maintainAspectRatio: false,

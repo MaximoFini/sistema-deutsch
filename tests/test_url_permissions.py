@@ -45,6 +45,7 @@ def test_public_views_are_only_auth_screens():
     assert public <= {
         "accounts:login",
         "accounts:logout",
+        "accounts:two_factor",
         "accounts:password_reset",
         "accounts:password_reset_done",
         "accounts:password_reset_confirm",

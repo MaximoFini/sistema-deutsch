@@ -637,7 +637,7 @@ def test_p1_channel_stock_paginated_and_export_all(admin_client, many_variants):
     first = admin_client.get(url, {"q": "REM"})
     assert len(first.context["rows"]) == 100 and first.context["paginator"].count == 150
     content = first.content.decode()
-    assert "q=REM&page=2" in content  # el link de página conserva el filtro
+    assert "q=REM&amp;page=2" in content  # el link de página conserva el filtro
     second = admin_client.get(url, {"q": "REM", "page": 2})
     assert len(second.context["rows"]) == 50
     export = admin_client.get(url, {"q": "REM", "formato": "xlsx"})
@@ -653,7 +653,7 @@ def test_p1_quality_paginated_and_export_all(admin_client, many_variants):
     url = reverse("catalog:quality")
     first = admin_client.get(url, {"tipo": "no_barcode"})
     assert len(first.context["issues"]) == 100 and first.context["paginator"].count == 150
-    assert "tipo=no_barcode&page=2" in first.content.decode()
+    assert "tipo=no_barcode&amp;page=2" in first.content.decode()
     assert len(admin_client.get(url, {"tipo": "no_barcode", "page": 2}).context["issues"]) == 50
     export = admin_client.get(url, {"tipo": "no_barcode", "formato": "xlsx"})
     from io import BytesIO

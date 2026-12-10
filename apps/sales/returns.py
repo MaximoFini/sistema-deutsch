@@ -10,6 +10,8 @@ from django.utils import timezone
 
 from apps.alerts import services as alerts
 from apps.audit import services as audit
+from apps.core import sources
+from apps.inventory import orders as stock_orders
 
 from .models import ReturnInfo, SalesDocument, SalesLine
 
@@ -120,7 +122,7 @@ def receive(
     detail = []
     for line, quantity, condition in received:
         if line.document_id != return_doc.pk:
-            raise ReturnError("La línea no pertenece a esta devolución.")
+            raise ReturnError("Esa línea no es de esta devolución. Recargá la página y probá de nuevo.")
         if condition not in ("resellable", "damaged"):
             raise ReturnError("Indicá si cada producto es apto para reventa o está dañado.")
         validate_quantity(line, quantity)
@@ -141,6 +143,9 @@ def receive(
     audit.record(
         user, "return.received", return_doc, request=request, after={"lineas": detail, "comentario": comment}
     )
+    stock_orders.restock_return(return_doc, user=user)  # RC-13: lo apto vuelve al stock si el sistema lo maneja
+    if sources.is_owned_by_system("stock"):
+        return  # el stock ya quedó ajustado: no hay nada que corregir en Contabilium
     ref = return_doc.channel_reference
     lines_txt = "; ".join(f"{d['sku']} x{d['cantidad']} ({d['estado']})" for d in detail)
     doc_id = return_doc.pk

@@ -5,7 +5,7 @@ from .models import Alert, AlertType
 
 @admin.register(AlertType)
 class AlertTypeAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "severity", "send_email", "is_active")
+    list_display = ("name", "code", "severity", "owner", "send_email", "is_active")
     filter_horizontal = ("roles",)
 
 

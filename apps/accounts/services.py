@@ -19,6 +19,10 @@ def snapshot(user: User) -> dict:
         "email": user.email,
         "full_name": user.full_name,
         "is_active": user.is_active,
+        "commission_pct": str(user.commission_pct),
+        "max_discount_pct": None if user.max_discount_pct is None else str(user.max_discount_pct),
+        "two_factor_enabled": user.two_factor_enabled,
+        "restricted_warehouses": sorted(user.restricted_warehouses.values_list("code", flat=True)) if user.pk else [],
         "role": user.groups.first().name if user.groups.exists() else None,
         "extra_permissions": sorted(
             f"{p.content_type.app_label}.{p.codename}"
@@ -39,23 +43,45 @@ def _apply_permissions(user, role, extra, denied):
         UserPermissionDenial.objects.get_or_create(user=user, permission=perm)
 
 
+def _apply_rules(user, rules):
+    """Comisión, descuento máximo, depósitos permitidos y verificación en dos pasos (RC-01)."""
+    if rules is None:
+        return
+    user.commission_pct = rules["commission_pct"]
+    user.max_discount_pct = rules["max_discount_pct"]
+    user.two_factor_enabled = rules["two_factor_enabled"]
+    user.save(update_fields=["commission_pct", "max_discount_pct", "two_factor_enabled"])
+    user.restricted_warehouses.set(rules["restricted_warehouses"])
+
+
 @transaction.atomic
-def create_user(*, actor, request, full_name, email, role, extra=(), denied=()) -> User:
+def create_user(*, actor, request, full_name, email, role, extra=(), denied=(), rules=None) -> User:
     user = User.objects.create_user(email=email, full_name=full_name)  # sin contraseña usable
     _apply_permissions(user, role, extra, denied)
+    _apply_rules(user, rules)
     audit.record(actor, "user.created", user, after=snapshot(user), request=request)
     transaction.on_commit(lambda: send_set_password_email(user, request))
     return user
 
 
 @transaction.atomic
-def update_user(*, actor, request, user, full_name, email, role, extra=(), denied=()) -> User:
+def update_user(*, actor, request, user, full_name, email, role, extra=(), denied=(), rules=None) -> User:
     before = snapshot(user)
     user.full_name = full_name
     user.email = email
     user.save(update_fields=["full_name", "email"])
     _apply_permissions(user, role, extra, denied)
+    _apply_rules(user, rules)
     audit.record(actor, "user.updated", user, before=before, after=snapshot(user), request=request)
+    if before["two_factor_enabled"] != user.two_factor_enabled:
+        audit.record(
+            actor,
+            "user.two_factor_changed",
+            user,
+            before={"two_factor_enabled": before["two_factor_enabled"]},
+            after={"two_factor_enabled": user.two_factor_enabled},
+            request=request,
+        )
     return user
 
 

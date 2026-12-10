@@ -477,7 +477,7 @@ def test_list_visible_to_all_roles(client, users_by_role):
 
 def test_list_renders_mobile_cards(admin_client, some_orders):
     content = admin_client.get(reverse("sales:list")).content.decode()
-    assert "md:hidden" in content and "Despachar antes de" in content
+    assert "lg:hidden" in content and "Despachar antes de" in content  # tarjetas hasta 1024 px (M10-08)
 
 
 def test_detail_sections_and_buttons(client, users_by_role, some_orders):
@@ -494,7 +494,9 @@ def test_detail_sections_and_buttons(client, users_by_role, some_orders):
         "Historial",
     ):
         assert text in content
-    assert "Listo" in content and ">Cancelado<" not in content  # Depósito no cancela
+    assert (
+        "Marcar como listo" in content and ">Cancelado<" not in content
+    )  # siguiente paso; Depósito no cancela
     client.force_login(users_by_role["Vendedor"])
     assert "Pasar a:" not in client.get(reverse("sales:detail", args=[b.pk])).content.decode()
 

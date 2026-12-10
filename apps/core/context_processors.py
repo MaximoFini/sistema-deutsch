@@ -21,7 +21,22 @@ def panel(request):
     def layout():
         return LAYOUT_V2 if preference_for(user, session).ui_v2 else LAYOUT_V1
 
+    def role_name():
+        """Nombre del rol para mostrar en el menú de usuario. Se guarda en la sesión: así no suma una
+        consulta por página (los presupuestos de tests/test_rendimiento.py las cuentan)."""
+        if not getattr(user, "is_authenticated", False):
+            return ""
+        data = session.get("ui_role") if session is not None else None
+        if isinstance(data, dict) and data.get("user") == user.pk:
+            return data["name"]
+        role = user.role
+        name = role.name if role else ""
+        if session is not None:
+            session["ui_role"] = {"user": user.pk, "name": name}
+        return name
+
     return {
+        "ui_role": role_name,  # función: la plantilla la llama
         "ENVIRONMENT_NAME": settings.ENVIRONMENT_NAME,
         "ui_pref": pref,
         "ui_layout": layout,  # función: la plantilla la llama al resolver {% extends ui_layout %}

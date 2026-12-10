@@ -10,4 +10,5 @@ dentro de la misma transacción (M8: marcar "Facturado en Contabilium" libera la
 from django.dispatch import Signal
 
 order_status_changed = Signal()
+order_placed = Signal()  # RC-13: entró un pedido nuevo (el stock lo reserva `apps.inventory.orders`)
 order_invoice_changed = Signal()

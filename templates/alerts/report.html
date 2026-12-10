@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Reporte de avisos · Sistema Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Reporte de avisos · {{ month|date:"F Y" }}</h1>
+  <div class="ui-pagehead__actions">
+    <a class="ui-btn ui-btn--secondary" href="?mes={{ previous }}">{% icon "chevron-left" %}<span>Mes anterior</span></a>
+    {% if not is_current %}<a class="ui-btn ui-btn--secondary" href="?mes={{ next }}"><span>Mes siguiente</span>{% icon "chevron-right" %}</a>{% endif %}
+    <a class="ui-btn ui-btn--secondary" href="{% url 'alerts:list' %}">Volver a avisos</a>
+  </div>
+</div>
+<p class="ui-muted">Sirve para decidir qué avisos dejar, bajar de nivel o sacar: si casi nadie actúa sobre un tipo, es ruido. «Se actuó» cuenta a quien abrió el aviso desde «Ver».</p>
+<div class="ui-table-wrap">
+  <table class="ui-table">
+    <caption class="sr-only">Avisos del mes por tipo</caption>
+    <thead><tr><th scope="col">Tipo de aviso</th><th scope="col">Nivel</th><th scope="col" class="ui-num">Avisos</th><th scope="col" class="ui-num">Enviados a personas</th><th scope="col" class="ui-num">Leídos</th><th scope="col" class="ui-num">Se actuó</th><th scope="col" class="ui-num">Tasa de acción</th><th scope="col" class="ui-num">Leídos sin actuar</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.type.name }}<div class="ui-subline">{{ r.type.owner|default:"Sin dueño" }}</div></td>
+        <td>{% if r.type.severity == "critical" %}{% include "ui/components/chip.html" with label="Crítico" tone="danger" icon="alert-triangle" %}{% elif r.type.severity == "warning" %}{% include "ui/components/chip.html" with label="Atención" tone="warning" icon="alert-circle" %}{% else %}{% include "ui/components/chip.html" with label="Informativo" tone="info" icon="info" %}{% endif %}</td>
+        <td class="ui-num">{{ r.alerts }}</td><td class="ui-num">{{ r.receipts }}</td><td class="ui-num">{{ r.read }}</td><td class="ui-num">{{ r.acted }}</td>
+        <td class="ui-num">{% if r.action_rate is None %}—{% else %}{{ r.action_rate }} %{% endif %}</td><td class="ui-num">{{ r.read_without_action }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8">{% include "ui/components/empty.html" with title="No hubo avisos este mes" text="Cuando los haya, vas a ver acá cuántos se leyeron y en cuántos se actuó." %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

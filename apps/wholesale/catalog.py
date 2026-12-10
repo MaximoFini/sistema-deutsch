@@ -62,6 +62,12 @@ def to_net(list_price) -> Decimal | None:
     return quantize(price)
 
 
+def discounted(net, discount_pct) -> Decimal | None:
+    if net is None or not discount_pct or Decimal(discount_pct) <= 0:
+        return net
+    return quantize(Decimal(net) * (1 - Decimal(discount_pct) / 100))
+
+
 def format_money(value) -> str:
     """$ 1.234,56 siempre en formato argentino (no depende del idioma del navegador)."""
     text = f"{Decimal(value):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
@@ -102,14 +108,20 @@ class Context:
     price_list_id: int
     warehouse_id: int
     margin: int
+    discount_pct: Decimal = Decimal(0)  # descuento fijo del cliente (RC-03)
 
     @classmethod
-    def load(cls) -> "Context":
+    def load(cls, customer=None) -> "Context":
         return cls(
             price_list_id=wholesale_list().pk,
             warehouse_id=default_warehouse().pk,
             margin=StoreSettings.load().safety_margin_units,
+            discount_pct=Decimal(getattr(customer, "fixed_discount_pct", 0) or 0),
         )
+
+    def net(self, list_price) -> Decimal | None:
+        """Precio neto de lista menos el descuento fijo del cliente."""
+        return discounted(to_net(list_price), self.discount_pct)
 
 
 def sellable_variants(ctx: Context) -> QuerySet[Variant]:
@@ -142,7 +154,7 @@ def net_price(variant: Variant, ctx: Context | None = None) -> Decimal | None:
     if list_price is None:
         item = current_price(wholesale_list(), variant)
         list_price = item.price if item else None
-    return to_net(list_price)
+    return ctx.net(list_price) if ctx else to_net(list_price)
 
 
 @dataclass
@@ -302,7 +314,7 @@ def build_grid(variants, ctx: Context, cart_quantities: dict | None = None) -> G
     for v in variants:
         cell = Cell(
             variant=v,
-            net=to_net(v.list_price),
+            net=ctx.net(v.list_price),
             available=available_from(v.free, ctx.margin),
             in_cart=cart_quantities.get(v.pk, 0),
         )

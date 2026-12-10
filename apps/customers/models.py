@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from apps.core.models import TimeStampedModel, money_field
@@ -18,6 +19,11 @@ class Customer(TimeStampedModel):
         MONOTRIBUTO = "MONOTRIBUTO", "Monotributo"
         EXENTO = "EXENTO", "Exento"
         CF = "CF", "Consumidor final"
+        NO_ALCANZADO = "NA", "IVA no alcanzado"
+
+    class Personeria(models.TextChoices):
+        FISICA = "F", "Persona humana"
+        JURIDICA = "J", "Persona jurídica"
 
     kind = models.CharField("tipo", max_length=10, choices=Kind.choices, default=Kind.RETAIL)
     legal_name = models.CharField("razón social / nombre", max_length=255)
@@ -37,6 +43,27 @@ class Customer(TimeStampedModel):
     credit_enabled = models.BooleanField("cuenta corriente habilitada", default=False)
     credit_limit = money_field("límite de crédito", null=True, blank=True, default=None)
     is_active = models.BooleanField("activo", default=True)
+    # RC-03 · ficha comercial y fiscal
+    personeria = models.CharField("personería", max_length=1, choices=Personeria.choices, blank=True)
+    billing_email = models.EmailField("email de facturación", blank=True)
+    internal_code = models.CharField("código interno", max_length=30, blank=True, db_index=True)
+    fixed_discount_pct = models.DecimalField(
+        "descuento fijo %",
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        help_text="Se aplica solo al armar pedidos y en la tienda mayorista.",
+    )
+    due_days = models.PositiveSmallIntegerField("plazo de vencimiento (días)", null=True, blank=True)
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="vendedor asignado",
+    )
+    tags = models.JSONField("etiquetas", default=list, blank=True)
 
     class Meta:
         verbose_name = "cliente"
@@ -68,3 +95,12 @@ class Address(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.street} {self.number}, {self.city}"
+
+
+def sellers():
+    """Usuarios del panel que pueden ser vendedor asignado (no las cuentas de la tienda mayorista)."""
+    from django.contrib.auth import get_user_model
+
+    return (
+        get_user_model().objects.filter(is_active=True, customer_account__isnull=True).order_by("full_name")
+    )

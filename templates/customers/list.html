@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Clientes · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Clientes</h1>
+  <div class="ui-pagehead__actions">{% if perms.customers.add_customer %}<a href="{% url 'customers:create' %}" class="ui-btn ui-btn--primary">Nuevo cliente</a>{% endif %}</div></div>
+<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+  <label>Buscar <input type="search" name="q" value="{{ filters.q }}" placeholder="Nombre, documento, email o código"></label>
+  <label>Vendedor <select name="vendedor"><option value="">Todos</option>{% for u in sellers %}<option value="{{ u.pk }}" {% if filters.vendedor == u.pk|stringformat:"s" %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+  <button class="ui-btn ui-btn--ghost">Filtrar</button>
+</form>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Cliente</th><th scope="col">Documento</th><th scope="col">IVA</th><th scope="col">Vendedor</th><th scope="col" style="text-align:right">Descuento</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for c in page %}<tr><td>{{ c }}</td><td>{{ c.tax_id_type }} {{ c.tax_id }}</td><td>{{ c.get_vat_condition_display }}</td><td>{{ c.seller|default:"" }}</td><td style="text-align:right">{% if c.fixed_discount_pct %}{{ c.fixed_discount_pct }} %{% endif %}</td>
+    <td>{% if perms.customers.change_customer %}<a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'customers:edit' c.pk %}">Editar</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">No hay clientes con ese filtro.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if page.has_other_pages %}<p>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&q={{ filters.q }}&vendedor={{ filters.vendedor }}">‹ Anterior</a>{% endif %} Página {{ page.number }} de {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}&q={{ filters.q }}&vendedor={{ filters.vendedor }}">Siguiente ›</a>{% endif %}</p>{% endif %}
+{% endblock %}

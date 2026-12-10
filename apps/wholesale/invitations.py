@@ -564,7 +564,7 @@ def change_email(account: CustomerAccount, new_email: str, *, user, request=None
     User = get_user_model()
     email, bad = _clean_email(new_email)
     if bad:
-        raise AccountError("Escribí un email válido.")
+        raise AccountError("Escribí un email válido: falta la @ o el dominio. Ejemplo: nombre@empresa.com.")
     account = (
         CustomerAccount.objects.select_for_update(of=("self",))
         .select_related("user", "customer")

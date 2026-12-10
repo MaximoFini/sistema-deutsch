@@ -1,0 +1,18 @@
+{% load ui %}{# Ayuda de atajos (tecla ?). Los destinos son los del menú del usuario: solo se listan los que puede abrir. #}
+<dialog class="ui-shortcuts" data-shortcuts-help aria-labelledby="shortcuts-title">
+  <h2 class="ui-panel__title" id="shortcuts-title">Atajos de teclado</h2>
+  <p class="ui-help">Funcionan fuera de los campos de texto. Se pueden desactivar en tus preferencias de pantalla.</p>
+  <div class="ui-shortcuts__row"><span>Buscar pedido, cliente, SKU o pregunta</span><span><span class="ui-key">/</span></span></div>
+  <div class="ui-shortcuts__row"><span>Mostrar esta ayuda</span><span><span class="ui-key">?</span></span></div>
+  <div class="ui-shortcuts__row"><span>Bajar y subir por las filas de una lista</span><span><span class="ui-key">j</span> <span class="ui-key">k</span></span></div>
+  <div class="ui-shortcuts__row"><span>Abrir la fila marcada</span><span><span class="ui-key">Enter</span></span></div>
+  <p class="ui-label" style="margin-top: var(--ui-space-3)">Ir a… (primero <span class="ui-key">g</span>, después la letra)</p>
+  <div class="ui-shortcuts__row"><span>Inicio</span><span><span class="ui-key">g</span> <span class="ui-key">h</span></span><a hidden data-goto="h" href="{% url 'core:home' %}"></a></div>
+  {% if perms.sales.view_salesdocument %}<div class="ui-shortcuts__row"><span>Pedidos</span><span><span class="ui-key">g</span> <span class="ui-key">p</span></span><a hidden data-goto="p" href="{% url 'sales:list' %}"></a></div>{% endif %}
+  {% if perms.sales.change_order_status %}<div class="ui-shortcuts__row"><span>Preparar</span><span><span class="ui-key">g</span> <span class="ui-key">r</span></span><a hidden data-goto="r" href="{% url 'sales:prepare' %}"></a></div>
+  <div class="ui-shortcuts__row"><span>Despacho</span><span><span class="ui-key">g</span> <span class="ui-key">d</span></span><a hidden data-goto="d" href="{% url 'sales:dispatch' %}"></a></div>{% endif %}
+  {% if perms.conversations.view_question %}<div class="ui-shortcuts__row"><span>Preguntas de Mercado Libre</span><span><span class="ui-key">g</span> <span class="ui-key">m</span></span><a hidden data-goto="m" href="{% url 'ml:questions' %}"></a></div>{% endif %}
+  {% if perms.catalog.view_variant %}<div class="ui-shortcuts__row"><span>Catálogo</span><span><span class="ui-key">g</span> <span class="ui-key">c</span></span><a hidden data-goto="c" href="{% url 'catalog:list' %}"></a></div>{% endif %}
+  <div class="ui-shortcuts__row"><span>Avisos</span><span><span class="ui-key">g</span> <span class="ui-key">a</span></span><a hidden data-goto="a" href="{% url 'alerts:list' %}"></a></div>
+  <form method="dialog" style="margin-top: var(--ui-space-4)"><button class="ui-btn ui-btn--secondary">Cerrar</button></form>
+</dialog>

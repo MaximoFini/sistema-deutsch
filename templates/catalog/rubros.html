@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Rubros · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Rubros</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'catalog:list' %}" class="ui-btn ui-btn--ghost">Catálogo</a></div></div>
+<form method="post" class="ui-panel ui-stack" style="max-width:36rem;margin-bottom:1rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.name %}{% ui_field form.parent %}{% ui_field form.is_active %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Agregar rubro</button></div>
+</form>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Rubro</th><th scope="col">Productos</th><th scope="col">Estado</th></tr></thead>
+<tbody>{% for r in rubros %}<tr><td>{{ r }}</td><td>{{ r.products.count }}</td><td>{% if r.is_active %}Activo{% else %}Inactivo{% endif %}</td></tr>{% empty %}<tr><td colspan="3">Todavía no hay rubros.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Asiento manual · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'accounting:ledger' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver al libro diario</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Nuevo asiento manual</h1></div>
+<form method="post" class="ui-panel ui-stack">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.date %}
+  {% ui_field form.description %}
+  <table class="ui-table"><thead><tr><th scope="col">Cuenta</th><th scope="col">Debe</th><th scope="col">Haber</th><th scope="col">Centro de costo</th></tr></thead>
+  <tbody>{% for r in form.rows %}<tr><td>{{ r.account }}</td><td>{{ r.debit }}</td><td>{{ r.credit }}</td><td>{{ r.center }}</td></tr>{% endfor %}</tbody></table>
+  <p class="ui-help">El debe tiene que ser igual al haber. El centro de costo solo va en cuentas de resultado.</p>
+  <label class="ui-check-row">{{ form.as_template }} <span>{{ form.as_template.label }}</span></label>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar asiento</button><a href="{% url 'accounting:ledger' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

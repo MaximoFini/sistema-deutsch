@@ -89,7 +89,7 @@ class Summary:
 
 def summarize(cart: Cart, *, apply_min: bool = True, ctx: catalog.Context | None = None) -> Summary:
     """Calcula el carrito con precios y disponible actuales (no modifica nada)."""
-    ctx = ctx or catalog.Context.load()
+    ctx = ctx or catalog.Context.load(cart.customer if cart.customer_id else None)
     items = list(cart.items.order_by("pk"))
     variant_ids = [i.variant_id for i in items]
     variants = {
@@ -109,7 +109,7 @@ def summarize(cart: Cart, *, apply_min: bool = True, ctx: catalog.Context | None
     )
     for item in items:
         variant = variants[item.variant_id]
-        net = catalog.to_net(variant.list_price)
+        net = catalog.discounted(catalog.to_net(variant.list_price), ctx.discount_pct)
         if net is not None and net <= 0:
             net = None
         line = CartLine(

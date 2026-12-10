@@ -5,10 +5,12 @@ Centro de pedidos y capa operativa de Deutsch sobre Contabilium (fase 1), diseñ
 - Tickets y PRD: Plane, proyecto **Desarrollo Deutsch** (DDEV).
 - Decisiones técnicas: [`docs/adr/0001-arquitectura-base.md`](docs/adr/0001-arquitectura-base.md).
 - Specs (Spec-Driven Development): `specs/<feature>/` con `requirements.md`, `design.md` y `tasks.md`.
+- Reemplazo de Contabilium (módulo M11): [`specs/reemplazo-contabilium/`](specs/reemplazo-contabilium/requirements.md), [`docs/contabilium/`](docs/contabilium/README.md) (relevamiento y plan de 17 tickets) y [ADR 0002](docs/adr/0002-reemplazo-de-contabilium.md).
+- Modelo de datos: [`docs/erd.md`](docs/erd.md). Guías de uso y estilo: `docs/ux/`. Runbooks: `docs/runbooks/`.
 
 ## Regla de oro
 
-Contabilium es dueño de stock, precios y facturación. El sistema **no escribe stock ni precio** en Mercado Libre ni Tiendanube: hay un interruptor por canal, apagado, que además exige `ALLOW_CHANNEL_WRITES=true` en el servidor.
+Hoy Contabilium es dueño de stock, precios, clientes (datos fiscales) y facturación; la fuente de cada dato está en `core.DataSource` y los módulos nuevos no escriben lo que no es del sistema. El sistema **no escribe stock ni precio** en Mercado Libre ni Tiendanube: hay un interruptor por canal, apagado, que además exige `ALLOW_CHANNEL_WRITES=true` en el servidor. Eso cambia recién con RC-14, que no se ejecuta sin el OK explícito del dueño del negocio.
 
 ## Levantar el proyecto en local (Windows, sin Docker)
 
@@ -43,6 +45,8 @@ Requisitos: [uv](https://docs.astral.sh/uv/) y PostgreSQL 17 instalados.
    uv run python manage.py procrastinate worker
    ```
 
+Variables que conviene conocer (ver `.env.example`): `ALLOW_CHANNEL_WRITES` (regla de oro), `ACCOUNTING_ENABLED` (enciende el motor contable) y `ARCA_PADRON_BACKEND` (consulta de padrón, cuando haya certificado de ARCA).
+
 Panel: http://localhost:8000 · soporte técnico (Django admin, solo superusuarios): http://localhost:8000/soporte/
 
 ## Tests y calidad
@@ -63,11 +67,16 @@ apps/core        modelos base, fuente de verdad, logs sin secretos, health
 apps/accounts    usuarios, roles, permisos sumados/quitados, login
 apps/audit       auditoría inmutable
 apps/alerts      alertas en panel y por email
-apps/catalog     productos y variantes
-apps/inventory   depósitos, stock y movimientos
-apps/pricing     listas de precio con vigencia
-apps/customers   clientes con datos fiscales
-apps/sales       documentos de venta genéricos, pagos, envíos
+apps/catalog     productos, variantes, rubros, publicaciones y vínculos con los canales
+apps/inventory   depósitos, stock, movimientos, ajustes y transferencias
+apps/pricing     listas de precio con vigencia, costos, rentabilidad y aumentos masivos
+apps/customers   clientes: ficha comercial y fiscal, consulta de padrón
+apps/sales       documentos de venta genéricos, pagos, envíos, devoluciones, pedidos manuales
+apps/fulfillment preparación, tandas de picking y despacho
+apps/conversations preguntas, mensajes y reclamos de Mercado Libre
+apps/wholesale   tienda mayorista: cuentas, carrito, pedidos, faltantes
+apps/accounting  contabilidad: plan de cuentas, motor de asientos, centros de costo (apagada por defecto)
+apps/reports     reportes con exportación a Excel
 apps/integrations framework de canales: webhooks, cola, reintentos, credenciales, interruptores
 deploy/          Docker, compose, Caddy, backups (despliegue diferido)
 ```

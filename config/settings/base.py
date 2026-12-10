@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "apps.alerts",
     "apps.catalog",
     "apps.inventory",
+    "apps.accounting",
     "apps.pricing",
     "apps.customers",
     "apps.sales",
@@ -243,3 +244,10 @@ LOGGING = {
 from apps.core.sentry import init as _init_sentry  # noqa: E402
 
 _init_sentry(SENTRY_DSN, ENVIRONMENT_NAME)
+
+# Contabilidad (RC-02): apagada hasta que el contador valide el plan de cuentas y las reglas.
+# Apagada, `apps.accounting.services.post_event` no escribe nada y no falla.
+ACCOUNTING_ENABLED = env.bool("ACCOUNTING_ENABLED", default=False)
+# Padrón de ARCA (RC-03): ruta de una función `(cuit) -> dict | None`. Vacío = la consulta no está disponible
+# (hace falta el certificado de ARCA, RC-05).
+ARCA_PADRON_BACKEND = env.str("ARCA_PADRON_BACKEND", default="")
