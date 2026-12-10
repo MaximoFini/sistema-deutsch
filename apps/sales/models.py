@@ -53,7 +53,11 @@ class SalesDocument(TimeStampedModel):
     is_historical = models.BooleanField("histórico", default=False, db_index=True)
     # RC-03: vendedor del documento (se propone el asignado al cliente).
     seller = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
         verbose_name="vendedor",
     )
 

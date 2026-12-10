@@ -143,7 +143,9 @@ def receive(
     audit.record(
         user, "return.received", return_doc, request=request, after={"lineas": detail, "comentario": comment}
     )
-    stock_orders.restock_return(return_doc, user=user)  # RC-13: lo apto vuelve al stock si el sistema lo maneja
+    stock_orders.restock_return(
+        return_doc, user=user
+    )  # RC-13: lo apto vuelve al stock si el sistema lo maneja
     if sources.is_owned_by_system("stock"):
         return  # el stock ya quedó ajustado: no hay nada que corregir en Contabilium
     ref = return_doc.channel_reference

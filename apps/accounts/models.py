@@ -36,7 +36,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     date_joined = models.DateTimeField("alta", default=timezone.now)
     # RC-01: reglas comerciales y de acceso por usuario
     commission_pct = models.DecimalField(
-        "comisión %", max_digits=5, decimal_places=2, default=0, blank=True, help_text="Sobre lo que vende este usuario."
+        "comisión %",
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        blank=True,
+        help_text="Sobre lo que vende este usuario.",
     )
     max_discount_pct = models.DecimalField(
         "descuento máximo %",
@@ -54,7 +59,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         help_text="Si no elegís ninguno, puede operar en todos.",
     )
     two_factor_enabled = models.BooleanField(
-        "verificación en dos pasos por email", default=False, help_text="Al ingresar le pedimos un código que le llega por email."
+        "verificación en dos pasos por email",
+        default=False,
+        help_text="Al ingresar le pedimos un código que le llega por email.",
     )
 
     objects = UserManager()

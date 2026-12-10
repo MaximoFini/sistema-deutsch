@@ -74,7 +74,14 @@ class UserForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["full_name", "email", "commission_pct", "max_discount_pct", "restricted_warehouses", "two_factor_enabled"]
+        fields = [
+            "full_name",
+            "email",
+            "commission_pct",
+            "max_discount_pct",
+            "restricted_warehouses",
+            "two_factor_enabled",
+        ]
         widgets = {"restricted_warehouses": forms.CheckboxSelectMultiple}
 
     @property

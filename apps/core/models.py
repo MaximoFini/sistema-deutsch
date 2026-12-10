@@ -123,9 +123,14 @@ class CompanySettings(models.Model):
     trade_name = models.CharField("nombre de fantasía", max_length=150, blank=True)
     cuit = models.CharField("CUIT", max_length=11, blank=True)
     vat_condition = models.CharField(
-        "condición frente al IVA", max_length=2, choices=VatCondition.choices, default=VatCondition.RESPONSABLE_INSCRIPTO
+        "condición frente al IVA",
+        max_length=2,
+        choices=VatCondition.choices,
+        default=VatCondition.RESPONSABLE_INSCRIPTO,
     )
-    personeria = models.CharField("personería", max_length=1, choices=Personeria.choices, default=Personeria.JURIDICA)
+    personeria = models.CharField(
+        "personería", max_length=1, choices=Personeria.choices, default=Personeria.JURIDICA
+    )
     activity_start = models.DateField("inicio de actividades", null=True, blank=True)
     iibb_number = models.CharField("Ingresos Brutos (número)", max_length=30, blank=True)
     fiscal_street = models.CharField("domicilio fiscal", max_length=200, blank=True)
@@ -140,7 +145,9 @@ class CompanySettings(models.Model):
     )
     price_decimals = models.PositiveSmallIntegerField("decimales de precio", default=2)
     stock_decimals = models.PositiveSmallIntegerField("decimales de stock", default=0)
-    rounding = models.CharField("redondeo del total", max_length=4, choices=Rounding.choices, default=Rounding.NONE)
+    rounding = models.CharField(
+        "redondeo del total", max_length=4, choices=Rounding.choices, default=Rounding.NONE
+    )
     price_rounding = models.PositiveIntegerField(
         "redondeo de precios (RC-03)",
         default=0,
@@ -164,4 +171,6 @@ class CompanySettings(models.Model):
     @property
     def fiscal_address(self) -> str:
         parts = [self.fiscal_street, self.fiscal_city, self.fiscal_province]
-        return ", ".join(p for p in parts if p) + (f" ({self.fiscal_postal_code})" if self.fiscal_postal_code else "")
+        return ", ".join(p for p in parts if p) + (
+            f" ({self.fiscal_postal_code})" if self.fiscal_postal_code else ""
+        )

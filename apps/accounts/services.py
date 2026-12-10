@@ -22,7 +22,9 @@ def snapshot(user: User) -> dict:
         "commission_pct": str(user.commission_pct),
         "max_discount_pct": None if user.max_discount_pct is None else str(user.max_discount_pct),
         "two_factor_enabled": user.two_factor_enabled,
-        "restricted_warehouses": sorted(user.restricted_warehouses.values_list("code", flat=True)) if user.pk else [],
+        "restricted_warehouses": sorted(user.restricted_warehouses.values_list("code", flat=True))
+        if user.pk
+        else [],
         "role": user.groups.first().name if user.groups.exists() else None,
         "extra_permissions": sorted(
             f"{p.content_type.app_label}.{p.codename}"
