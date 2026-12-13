@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Presupuestos · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Presupuestos</h1>
+  <div class="ui-pagehead__actions">
+    <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--ghost">Exportar CSV</a>
+    {% if perms.sales.add_quote %}<a href="{% url 'quotes:create' %}" class="ui-btn ui-btn--primary">Nuevo presupuesto</a>{% endif %}
+  </div></div>
+<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+  <label>Buscar <input type="search" name="q" value="{{ f.q }}" placeholder="Cliente, título o número"></label>
+  <label>Estado <select name="estado"><option value="">Todos</option>{% for code, label in status_choices %}<option value="{{ code }}" {% if f.estado == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Vendedor <select name="vendedor"><option value="">Todos</option>{% for u in sellers %}<option value="{{ u.pk }}" {% if f.vendedor == u.pk|stringformat:"s" %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+  <label>Desde <input type="date" name="desde" value="{{ f.desde }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ f.hasta }}"></label>
+  <label>Validez <select name="validez"><option value="">Todas</option><option value="vigentes" {% if f.validez == "vigentes" %}selected{% endif %}>Solo vigentes</option></select></label>
+  <button class="ui-btn ui-btn--ghost">Filtrar</button>
+</form>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">N.º</th><th scope="col">Fecha</th><th scope="col">Cliente</th><th scope="col">Estado</th><th scope="col">Válido hasta</th><th scope="col">Vendedor</th><th scope="col" style="text-align:right">Total</th></tr></thead>
+  <tbody>{% for q in items %}<tr>
+    <td><a href="{% url 'quotes:detail' q.pk %}">{{ q.number|stringformat:"08d" }}</a></td><td>{{ q.issued_on|date:"d/m/Y" }}</td><td>{{ q.customer }}</td>
+    <td>{{ q.display_status }}</td><td>{{ q.valid_until|date:"d/m/Y" }}</td><td>{{ q.seller|default:"" }}</td><td style="text-align:right">${{ q.total|floatformat:"2g" }}</td></tr>
+  {% empty %}<tr><td colspan="7">No hay presupuestos con ese filtro.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% endblock %}

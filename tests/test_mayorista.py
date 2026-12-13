@@ -169,6 +169,7 @@ def test_t1_settings_templates_and_alerts_seeded():
     assert row.safety_margin_units == 0 and not row.min_order_includes_vat
     codes = set(EmailTemplate.objects.values_list("code", flat=True))
     assert codes == {
+        "quote_sent",  # RC-04
         "registration_received",
         "registration_approved",
         "registration_rejected",

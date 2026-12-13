@@ -18,3 +18,22 @@ def next_number(doc_type: str) -> int:
     with connection.cursor() as cursor:
         cursor.execute("SELECT nextval(%s)", [SEQUENCES[doc_type]])
         return cursor.fetchone()[0]
+
+
+def next_counter(key: str) -> int:
+    """Siguiente número de un numerador con nombre (RC-04: presupuestos y remitos por punto de venta).
+
+    Bloquea la fila del numerador hasta el final de la transacción: dos pedidos en paralelo no repiten
+    número. Hay que llamarlo dentro de la transacción que crea el documento (si ésta se deshace, el
+    número vuelve a quedar libre y no se generan huecos).
+    """
+    from django.db import transaction
+
+    from .models import DocumentCounter
+
+    with transaction.atomic():
+        DocumentCounter.objects.get_or_create(key=key)
+        counter = DocumentCounter.objects.select_for_update().get(key=key)
+        counter.last += 1
+        counter.save(update_fields=["last"])
+        return counter.last

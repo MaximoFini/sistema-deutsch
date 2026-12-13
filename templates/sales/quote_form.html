@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{% if quote %}Editar presupuesto{% else %}Nuevo presupuesto{% endif %} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% if quote %}{% url 'quotes:detail' quote.pk %}{% else %}{% url 'quotes:list' %}{% endif %}" class="text-sm underline">← {% if quote %}Presupuesto {{ quote.number|stringformat:"08d" }}{% else %}Presupuestos{% endif %}</a>
+<h1 class="mb-1 mt-2 text-xl font-semibold">{% if quote %}Editar presupuesto {{ quote.number|stringformat:"08d" }}{% else %}Nuevo presupuesto{% endif %}</h1>
+<p class="mb-4 text-sm text-stone-600">Un presupuesto no reserva ni mueve stock. Los precios se cargan sin IVA.</p>
+<form method="post" class="grid gap-4 text-sm">{% csrf_token %}
+  <section class="rounded-lg border border-stone-200 bg-white p-4">
+    <h2 class="mb-2 font-semibold">Cliente</h2>
+    <input type="hidden" name="customer_id" id="customer_id" value="{% if form %}{{ form.customer_id }}{% elif quote %}{{ quote.customer_id }}{% endif %}">
+    <p id="customer_chosen" class="mb-2 text-emerald-800">{% if quote and not form %}Cliente: {{ quote.customer }}{% endif %}</p>
+    <input type="search" name="q" placeholder="Buscar cliente (nombre, documento)" class="w-full rounded border border-stone-300 px-2 py-2 md:w-96"
+           hx-get="{% url 'quotes:customer_search' %}" hx-trigger="keyup changed delay:300ms" hx-target="#customer_results">
+    <div id="customer_results" class="mt-1"></div>
+  </section>
+
+  <section class="rounded-lg border border-stone-200 bg-white p-4 grid gap-2 md:grid-cols-4">
+    <label>Título <input name="title" maxlength="150" value="{% if form %}{{ form.title }}{% elif quote %}{{ quote.title }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Fecha <input type="date" name="issued_on" value="{% if form %}{{ form.issued_on }}{% elif quote %}{{ quote.issued_on|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Válido hasta <input type="date" name="valid_until" value="{% if form %}{{ form.valid_until }}{% elif quote %}{{ quote.valid_until|date:'Y-m-d' }}{% else %}{{ default_valid_until|date:'Y-m-d' }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Condición de pago <input name="payment_terms" maxlength="120" value="{% if form %}{{ form.payment_terms }}{% elif quote %}{{ quote.payment_terms }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Vendedor <select name="seller" class="w-full rounded border border-stone-300 px-2 py-2"><option value="">—</option>{% for u in sellers %}<option value="{{ u.pk }}" {% if quote and quote.seller_id == u.pk and not form %}selected{% elif form and form.seller == u.pk|stringformat:"s" %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+  </section>
+
+  <section class="rounded-lg border border-stone-200 bg-white p-4">
+    <h2 class="mb-2 font-semibold">Líneas</h2>
+    <input type="search" id="product_q" name="q" placeholder="Buscar producto por SKU, nombre o código de barras" class="w-full rounded border border-stone-300 px-2 py-2 md:w-96"
+           hx-get="{% url 'quotes:product_search' %}" hx-include="#customer_id" hx-trigger="keyup changed delay:300ms" hx-target="#product_results">
+    <div id="product_results" class="mt-1"></div>
+    <p class="mt-2"><button type="button" class="text-xs underline" onclick="addFree()">+ Agregar línea con descripción libre</button></p>
+    <table class="mt-3 w-full">
+      <thead class="text-left text-xs text-stone-500"><tr><th>Descripción</th><th class="w-20">Cant.</th><th class="w-28">Precio sin IVA</th><th class="w-16">Bonif. %</th><th class="w-20">IVA %</th><th></th></tr></thead>
+      <tbody id="lines">
+      {% for l in initial_lines %}
+        <tr class="border-t border-stone-100">
+          <td class="py-1"><input type="hidden" name="variant_id" value="{{ l.variant_id }}"><input name="description" value="{{ l.description }}" maxlength="300" class="w-full rounded border border-stone-300 px-2 py-1"></td>
+          <td><input name="quantity" value="{{ l.quantity }}" inputmode="decimal" class="w-20 rounded border border-stone-300 px-2 py-1"></td>
+          <td><input name="price" value="{{ l.price }}" inputmode="decimal" class="w-28 rounded border border-stone-300 px-2 py-1"></td>
+          <td><input name="discount" value="{{ l.discount }}" inputmode="decimal" class="w-16 rounded border border-stone-300 px-2 py-1"></td>
+          <td><select name="vat" class="rounded border border-stone-300 px-1 py-1">{% for r in vat_rates %}<option value="{{ r }}" {% if r == l.vat %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+          <td><button type="button" class="text-xs underline" data-remove>Quitar</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p id="no_lines" class="mt-2 text-stone-500">Todavía no agregaste líneas.</p>
+  </section>
+
+  <section class="rounded-lg border border-stone-200 bg-white p-4">
+    <label>Observaciones <textarea name="notes" class="mt-1 w-full rounded border border-stone-300 px-2 py-2">{% if form %}{{ form.notes }}{% elif quote %}{{ quote.notes }}{% endif %}</textarea></label>
+  </section>
+  <div><button class="rounded bg-stone-900 px-5 py-3 font-medium text-white">Guardar presupuesto</button></div>
+</form>
+<template id="line_tpl">
+  <tr class="border-t border-stone-100">
+    <td class="py-1"><input type="hidden" name="variant_id"><input name="description" maxlength="300" class="w-full rounded border border-stone-300 px-2 py-1"></td>
+    <td><input name="quantity" value="1" inputmode="decimal" class="w-20 rounded border border-stone-300 px-2 py-1"></td>
+    <td><input name="price" inputmode="decimal" class="w-28 rounded border border-stone-300 px-2 py-1"></td>
+    <td><input name="discount" value="0" inputmode="decimal" class="w-16 rounded border border-stone-300 px-2 py-1"></td>
+    <td><select name="vat" class="rounded border border-stone-300 px-1 py-1">{% for r in vat_rates %}<option value="{{ r }}" {% if r == "21" %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+    <td><button type="button" class="text-xs underline" data-remove>Quitar</button></td>
+  </tr>
+</template>
+<script>
+  function toggleEmpty() { document.getElementById("no_lines").hidden = document.getElementById("lines").children.length > 0; }
+  function newRow() {
+    const row = document.getElementById("line_tpl").content.firstElementChild.cloneNode(true);
+    document.getElementById("lines").appendChild(row);
+    return row;
+  }
+  function addLine(btn) {
+    const row = newRow();
+    row.querySelector("[name=variant_id]").value = btn.dataset.id;
+    row.querySelector("[name=description]").value = btn.dataset.desc;
+    row.querySelector("[name=price]").value = btn.dataset.price || "";
+    toggleEmpty();
+  }
+  function addFree() { newRow(); toggleEmpty(); }
+  function chooseCustomer(btn) {
+    document.getElementById("customer_id").value = btn.dataset.id;
+    document.getElementById("customer_chosen").textContent = "Cliente: " + btn.dataset.name;
+    document.getElementById("customer_results").innerHTML = "";
+  }
+  document.getElementById("lines").addEventListener("click", (e) => {
+    if (e.target.matches("[data-remove]")) { e.target.closest("tr").remove(); toggleEmpty(); }
+  });
+  toggleEmpty();
+</script>
+{% endblock %}

@@ -59,6 +59,14 @@
 | `ARCA_PADRON_BACKEND` | ruta de la función que consulta el padrón de ARCA | vacío (no disponible) |
 | `ALLOW_CHANNEL_WRITES` | segunda llave de la regla de oro | `false` |
 
+## 6b. Presupuestos y remitos (RC-04)
+
+- **Presupuesto** (`Quote`, `QuoteLine` en `apps/sales`): modelo propio, no un `SalesDocument`, para no contaminar los listados de pedidos ni sus estados. Precios sin IVA; por línea `neto = cantidad × precio × (1 − bonificación)` e `IVA = neto × alícuota`, redondeados al centavo (Contabilium 5.3). El estado «Vencido» se calcula con `valid_until`, no se guarda.
+- **Conversión** (`quotes.convert_to_order`): solo desde «Aprobado», una vez (la fila se bloquea). Crea un pedido del canal `manual` con las mismas líneas; el precio del pedido lleva IVA incluido y el descuento absorbe los centavos de redondeo para que el total sea exactamente el del presupuesto. Recién ahí se reserva stock (señal `order_placed`).
+- **Email con PDF**: `OutboundEmail` suma `attachment_name` y `attachment_data` (el PDF viaja con el email en la cola). Plantilla editable `quote_sent`.
+- **Remito X** (`DeliveryNote`, `DeliveryNoteLine`): interno, no es comprobante de ARCA (consulta 11.2 del plan: si el contador pide remito electrónico, va con RC-05). Numeración por punto de venta con `DocumentCounter` (fila bloqueada con `select_for_update`; si la transacción se deshace no quedan huecos). Se emite desde un pedido (lo pendiente: `pedido − remitido en remitos vigentes`) o desde un presupuesto. No mueve stock. Se anula, no se borra: el número no se reutiliza. PDF con ORIGINAL y DUPLICADO, sin precios.
+- Permisos: `sales.view/add/change/approve_quote`, `sales.view/add/change/void_deliverynote`.
+
 ## 7. Qué falta conectar
 
 - Ventas, compras y caja todavía **no publican eventos** a `post_event`.

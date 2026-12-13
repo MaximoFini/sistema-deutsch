@@ -131,6 +131,16 @@
     {% empty %}<p class="text-stone-500">Sin envío.</p>{% endfor %}
   </section>
 
+  {% if delivery_notes or source_quotes or can_issue_note %}
+  <section class="rounded-lg border border-stone-200 bg-white p-4 text-sm">
+    <h2 class="mb-2 font-semibold">Remitos y presupuesto</h2>
+    {% for q in source_quotes %}{% if perms.sales.view_quote %}<p>Viene del <a class="underline" href="{% url 'quotes:detail' q.pk %}">presupuesto {{ q.number|stringformat:"08d" }}</a>.</p>{% endif %}{% endfor %}
+    {% for n in delivery_notes %}<p>{% if perms.sales.view_deliverynote %}<a class="underline" href="{% url 'remitos:detail' n.pk %}">{{ n.full_number }}</a>{% else %}{{ n.full_number }}{% endif %} · {{ n.issued_on|date:"d/m/Y" }}{% if n.voided_at %} · <span class="text-red-700">anulado</span>{% endif %}</p>{% endfor %}
+    {% if not delivery_notes %}<p class="text-stone-500">Todavía no tiene remitos.</p>{% endif %}
+    {% if can_issue_note %}<p class="mt-2"><a class="ui-btn ui-btn--sm ui-btn--secondary" href="{% url 'remitos:create' %}?pedido={{ doc.pk }}">Generar remito</a></p>{% endif %}
+  </section>
+  {% endif %}
+
   <section class="rounded-lg border border-stone-200 bg-white p-4 text-sm">
     <h2 class="mb-2 font-semibold">Reclamos y devoluciones</h2>
     {% for c in claims %}<p>{% if perms.conversations.view_claim %}<a href="{% url 'ml:claim_detail' c.pk %}" class="underline">Reclamo {{ c.external_id }}</a>{% else %}Reclamo {{ c.external_id }}{% endif %} · {{ c.status|claim_status }} · {{ c.reason|claim_reason }}{% if c.due_date %} · responder antes de {{ c.due_date|date:"d/m H:i" }}{% endif %}{% if c.return_status %} · devolución: {{ c.return_status }}{% endif %}</p>{% endfor %}

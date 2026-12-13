@@ -263,6 +263,9 @@ class OrderDetailView(PanelPermissionRequiredMixin, DetailView):
             lines=doc.lines.select_related("variant"),
             payments=doc.payments.all(),
             shipments=doc.shipments.all(),
+            delivery_notes=doc.delivery_notes.all(),
+            source_quotes=doc.source_quotes.all(),
+            can_issue_note=user.has_perm("sales.add_deliverynote") and not doc.is_historical,
             claims=doc.claims.all(),
             returns=doc.related_documents.filter(doc_type=SalesDocument.DocType.RETURN).select_related(
                 "return_info"

@@ -33,11 +33,13 @@ Regla de escritura: «Deutsch» (no DEUTSCH ni deutsch). Voseo rioplatense, dire
 | Contabilium | Sistema de facturación y de stock y precios. **Manda él**: este panel nunca escribe stock, precios ni facturas. | Todo el panel |
 | SKU | Código de un producto en el catálogo. | Catálogo, Pedidos |
 | Tienda mayorista | La tienda propia para clientes mayoristas. | Mayoristas |
+| Presupuesto | Oferta de precios a un cliente, con validez. No reserva stock: al convertirlo nace un pedido. Estados: Borrador, Enviado, Aprobado, Rechazado, Convertido (y Vencido cuando pasó la fecha). | Presupuestos |
+| Remito | Comprobante interno «X» de entrega, sin precios, con numeración propia por punto de venta. No mueve stock ni vale como factura. | Remitos, Pedidos |
 
 ## Etiquetas de la barra lateral (deben coincidir con `navigation.py`)
 
 Hoy · Pedidos · Preparación y envío · Mercado Libre · Catálogo y stock · Mayoristas · Reportes · Contabilidad · Sistema.
-Ítems: Inicio, Pedidos, Devoluciones, Preparar, Tandas de picking, Despacho, Preguntas, Mensajes, Reclamos, Salud de publicaciones, Catálogo, Depósitos, Ajustes de stock, Transferencias de stock, Productos sin vincular, Stock y precios por canal, Calidad de datos, Rubros, Costos y rentabilidad, Listas de precios, Aumento masivo, Ficha de clientes, Clientes, Invitaciones y solicitudes, Tienda (configuración), Reportes, Integraciones, Usuarios y permisos, Auditoría, Expresos (transportes), Datos de la empresa, Libro diario, Plan de cuentas, Asientos pendientes, Centros de costo, Fechas de cierre, Métricas de uso, Sistema de diseño.
+Ítems: Inicio, Pedidos, Devoluciones, Presupuestos, Remitos, Preparar, Tandas de picking, Despacho, Preguntas, Mensajes, Reclamos, Salud de publicaciones, Catálogo, Depósitos, Ajustes de stock, Transferencias de stock, Productos sin vincular, Stock y precios por canal, Calidad de datos, Rubros, Costos y rentabilidad, Listas de precios, Aumento masivo, Ficha de clientes, Clientes, Invitaciones y solicitudes, Tienda (configuración), Reportes, Integraciones, Usuarios y permisos, Auditoría, Expresos (transportes), Datos de la empresa, Libro diario, Plan de cuentas, Asientos pendientes, Centros de costo, Fechas de cierre, Métricas de uso, Sistema de diseño.
 
 ## Pendiente de Deutsch
 

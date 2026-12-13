@@ -17,7 +17,7 @@ El detalle de cada ticket (alcance y criterios) está en `docs/contabilium/` sec
 ## Ola 2
 
 - [ ] **RC-05 · Facturación electrónica con ARCA** (DDEV-103) — necesita certificado
-- [ ] **RC-04 · Presupuestos y remitos** (DDEV-102)
+- [x] **RC-04 · Presupuestos y remitos** (DDEV-102) — falta remito desde transferencias y factura al convertir (RC-05)
 - [ ] **RC-09 · Compras, proveedores y órdenes de compra** (DDEV-107)
 
 ## Ola 3

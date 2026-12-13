@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Nuevo remito · Deutsch{% endblock %}
+{% block content %}
+<a href="{% if order %}{% url 'sales:detail' order.pk %}{% else %}{% url 'quotes:detail' quote.pk %}{% endif %}" class="text-sm underline">← {% if order %}Pedido {{ order.channel_reference }}{% else %}Presupuesto {{ quote.number|stringformat:"08d" }}{% endif %}</a>
+<h1 class="mb-1 mt-2 text-xl font-semibold">Nuevo remito para {{ customer }}</h1>
+<p class="mb-4 text-sm text-stone-600">El remito no muestra precios ni mueve stock. El número es el siguiente del punto de venta.</p>
+<form method="post" class="grid gap-4 text-sm">{% csrf_token %}
+  {% if order %}<input type="hidden" name="pedido" value="{{ order.pk }}">{% else %}<input type="hidden" name="presupuesto" value="{{ quote.pk }}">{% endif %}
+  <section class="rounded-lg border border-stone-200 bg-white p-4 grid gap-2 md:grid-cols-4">
+    <label class="md:col-span-4">Domicilio de entrega <input name="address" required maxlength="300" value="{% if form %}{{ form.address }}{% else %}{{ address }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Punto de venta <input name="point_of_sale" type="number" min="1" value="{% if form %}{{ form.point_of_sale }}{% else %}{{ point_of_sale }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Fecha <input type="date" name="issued_on" value="{% if form %}{{ form.issued_on }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Transporte <input name="transport" maxlength="150" value="{{ form.transport }}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label>Bultos <input name="packages" type="number" min="1" value="{% if form %}{{ form.packages }}{% else %}1{% endif %}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+    <label class="md:col-span-2">Condición de venta <input name="sales_condition" maxlength="120" value="{{ form.sales_condition }}" class="w-full rounded border border-stone-300 px-2 py-2"></label>
+  </section>
+  <section class="rounded-lg border border-stone-200 bg-white p-4">
+    <h2 class="mb-2 font-semibold">Qué se entrega</h2>
+    <table class="w-full"><thead class="text-left text-xs text-stone-500"><tr><th>Descripción</th><th class="w-32">Cantidad</th>{% if order %}<th class="w-32">Pendiente</th>{% endif %}</tr></thead>
+    <tbody>{% for r in rows %}<tr class="border-t border-stone-100"><td class="py-1">{{ r.description }}<input type="hidden" name="line" value="{{ r.key }}"></td>
+      <td><input name="qty_{{ r.key }}" value="{{ r.qty|floatformat:'-3' }}" inputmode="decimal" class="w-28 rounded border border-stone-300 px-2 py-1"></td>
+      {% if order %}<td>{{ r.max|floatformat:"-3" }}</td>{% endif %}</tr>{% endfor %}</tbody></table>
+    <p class="mt-2 text-xs text-stone-500">Dejá la cantidad en 0 para no incluir una línea.</p>
+  </section>
+  <section class="rounded-lg border border-stone-200 bg-white p-4"><label>Observaciones <textarea name="notes" class="mt-1 w-full rounded border border-stone-300 px-2 py-2">{{ form.notes }}</textarea></label></section>
+  <div><button class="rounded bg-stone-900 px-5 py-3 font-medium text-white">Emitir remito</button></div>
+</form>
+{% endblock %}
