@@ -1,0 +1,26 @@
+{# ui:permite-varias-primarias #}
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Importar extracto · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'treasury:statements' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a extractos</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Importar extracto bancario</h1></div>
+<p class="ui-help">CSV con encabezado y estas columnas: <strong>Fecha</strong>, <strong>Concepto</strong>, <strong>Importe</strong> (con signo, o sin signo más una columna <strong>Tipo</strong> «ingreso» o «egreso»), y si querés <strong>Referencia</strong>, <strong>Categoría</strong> y <strong>Observaciones</strong>. También sirve un extracto con columnas Débito y Crédito. Primero revisamos todo; solo se importa si no hay ninguna fila con error. Si subís dos veces el mismo archivo, no se duplica nada.</p>
+{% if rows %}
+<div class="ui-panel" style="margin-bottom:1rem"><strong>{{ rows|length }} fila(s) leídas · {% if bad %}{{ bad }} con error{% else %}todas OK{% endif %}</strong> · cuenta {{ account }}</div>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Fila</th><th scope="col">Resultado</th><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Referencia</th><th scope="col" style="text-align:right">Importe</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{ r.number }}</td><td>{% if r.ok %}{% chip "OK" "success" "check" %}{% else %}{% chip "ERROR" "danger" "x" %} {{ r.errors|join:"; " }}{% endif %}</td><td>{{ r.date|date:"d/m/Y" }}</td><td>{{ r.description }}</td><td>{{ r.reference }}</td><td style="text-align:right">{{ r.amount|default_if_none:"" }}</td></tr>{% endfor %}</tbody></table></div>
+{% if not bad %}
+<form method="post" style="margin-top:1rem">{% csrf_token %}
+  <input type="hidden" name="account" value="{{ account.pk }}"><input type="hidden" name="file_name" value="{{ file_name }}"><textarea name="csv_text" hidden>{{ csv_text }}</textarea>
+  <button class="ui-btn ui-btn--primary" name="confirm" value="1">Importar {{ rows|length }} fila(s)</button> <a href="{% url 'treasury:statement_import' %}" class="ui-btn ui-btn--ghost">Cancelar</a>
+</form>
+{% else %}<p class="ui-help" style="margin-top:1rem">Corregí las filas con error en el archivo y volvé a subirlo: no se importó nada.</p>{% endif %}
+{% endif %}
+<form method="post" enctype="multipart/form-data" class="ui-panel ui-stack" style="max-width: 40rem;margin-top:1rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.account %}
+  <label>Archivo CSV del extracto <input type="file" name="file" accept=".csv,text/csv"></label>
+  <div class="ui-pagehead__actions"><button class="ui-btn {% if rows and not bad %}ui-btn--secondary{% else %}ui-btn--primary{% endif %}">Revisar archivo</button></div>
+</form>
+{% endblock %}

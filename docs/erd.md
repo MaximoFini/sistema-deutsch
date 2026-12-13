@@ -86,3 +86,25 @@ erDiagram
 ```
 
 `CompanySettings` y `AccountingSettings` son de fila única. `JournalEntry` + `source_key` + `version` es único: así el motor es idempotente.
+
+## Tesorería (RC-11)
+
+Fuente: `apps/treasury`. No tiene claves foráneas a ventas, mayorista ni contabilidad: el documento de origen se guarda como texto (`source_ref = payment:<id>`).
+
+```mermaid
+erDiagram
+    TreasuryAccount ||--o{ Movement : "libro de solo altas"
+    Concept |o--o{ Movement : "concepto"
+    FundsTransfer ||--o{ Movement : "dos patas (egreso e ingreso)"
+    TreasuryAccount ||--o{ FundsTransfer : "origen y destino"
+    Movement |o--o| Movement : "contramovimiento (reverses)"
+    TreasuryAccount ||--o{ CollectionRule : "medio de cobro a cuenta"
+    TreasuryAccount ||--o{ StatementImport : "extractos importados"
+    StatementImport ||--o{ StatementLine : "líneas"
+    Movement |o--o| StatementLine : "conciliado con"
+    TreasuryAccount { string kind "caja, banco o billetera"  decimal opening_balance  date opening_date }
+    Movement { string direction "in o out"  decimal amount  string source_key "único: idempotencia de cobros" }
+    StatementLine { decimal amount "con signo"  string dedupe_key "único por cuenta" }
+```
+
+Saldo de una cuenta = saldo inicial + ingresos − egresos (los contramovimientos cuentan como cualquier otro).

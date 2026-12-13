@@ -41,6 +41,7 @@ Reglas: el **rojo** es solo para lo crítico y lo vencido; los **contadores de t
 | returns.received_adjust_stock | Atención | Administrador | Ajustar el stock en Contabilium y marcar la devolución. |
 | orders.cancelled_in_progress | Atención | Administrador | Devolver a la estantería lo que ya estaba separado. |
 | accounting.entry_pending | Atención | Administrador | Configurar la cuenta que falta y reprocesar en Contabilidad › Pendientes. |
+| treasury.collection_failed | Atención | Administrador | Revisar la cuenta del medio de cobro en Tesorería › Medios de cobro y cargar el ingreso a mano. |
 | privacy.data_request | Atención | Administrador | Responder el pedido dentro del plazo legal. |
 | integration.sync_stale | Atención | Administrador | Revisar que el canal esté sincronizando. |
 | orders.new | Informativo | Depósito | Ninguna: el pedido aparece en Preparar. |

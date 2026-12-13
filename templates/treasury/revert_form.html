@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ title }} · Deutsch{% endblock %}
+{% block content %}
+<a href="{{ back }}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{{ title }}</h1></div>
+<p class="ui-help">{{ subject }}. No se borra nada: se carga el contramovimiento y queda el motivo en la auditoría.</p>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.reason %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Revertir</button><a href="{{ back }}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

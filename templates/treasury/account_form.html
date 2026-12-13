@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Cuenta de tesorería · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'treasury:accounts' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a cajas y bancos</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if object %}Editar {{ object }}{% else %}Nueva cuenta{% endif %}</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.kind %}
+  {% ui_field form.name %}
+  {% ui_field form.bank_name %}
+  {% ui_field form.account_number %}
+  {% ui_field form.opening_balance %}
+  {% ui_field form.opening_date %}
+  {% ui_field form.ledger_account_code %}
+  {% ui_field form.notes %}
+  {% if object %}<label class="ui-check-row">{{ form.is_active }} <span>{{ form.is_active.label }}</span></label>{% endif %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button><a href="{% url 'treasury:accounts' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

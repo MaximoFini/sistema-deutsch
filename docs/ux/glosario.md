@@ -35,11 +35,18 @@ Regla de escritura: «Deutsch» (no DEUTSCH ni deutsch). Voseo rioplatense, dire
 | Tienda mayorista | La tienda propia para clientes mayoristas. | Mayoristas |
 | Presupuesto | Oferta de precios a un cliente, con validez. No reserva stock: al convertirlo nace un pedido. Estados: Borrador, Enviado, Aprobado, Rechazado, Convertido (y Vencido cuando pasó la fecha). | Presupuestos |
 | Remito | Comprobante interno «X» de entrega, sin precios, con numeración propia por punto de venta. No mueve stock ni vale como factura. | Remitos, Pedidos |
+| Tesorería | Dónde está la plata del negocio: cajas, bancos y billeteras, con sus movimientos y saldos. | Tesorería |
+| Caja / Banco / Billetera | Tipos de cuenta de tesorería: efectivo del local, cuenta bancaria, Mercado Pago o Pago Nube. Tienen saldo inicial y moneda en pesos. | Cajas y bancos |
+| Movimiento de caja o banco | Ingreso o egreso en una cuenta. No se edita ni se borra: se revierte con un contramovimiento y su motivo. | Movimientos de caja y banco |
+| Transferencia entre cuentas | Pasar plata de una cuenta a otra, lo que Contabilium llama movimiento de fondos (por ejemplo, del efectivo del local al banco). Deja un egreso en el origen y un ingreso en el destino. | Transferencias entre cuentas |
+| Medio de cobro | Qué cuenta recibe cada forma de cobro (efectivo, transferencia, Mercado Pago). Al confirmar un cobro en esos medios, el ingreso se carga solo. | Medios de cobro |
+| Extracto | Lista de movimientos que baja del banco (CSV). Se importa para compararla con lo que cargó el sistema. | Extractos bancarios |
+| Conciliar | Marcar que un movimiento del sistema es el mismo que una línea del extracto del banco. | Conciliación bancaria |
 
 ## Etiquetas de la barra lateral (deben coincidir con `navigation.py`)
 
-Hoy · Pedidos · Preparación y envío · Mercado Libre · Catálogo y stock · Mayoristas · Reportes · Contabilidad · Sistema.
-Ítems: Inicio, Pedidos, Devoluciones, Presupuestos, Remitos, Preparar, Tandas de picking, Despacho, Preguntas, Mensajes, Reclamos, Salud de publicaciones, Catálogo, Depósitos, Ajustes de stock, Transferencias de stock, Productos sin vincular, Stock y precios por canal, Calidad de datos, Rubros, Costos y rentabilidad, Listas de precios, Aumento masivo, Ficha de clientes, Clientes, Invitaciones y solicitudes, Tienda (configuración), Reportes, Integraciones, Usuarios y permisos, Auditoría, Expresos (transportes), Datos de la empresa, Libro diario, Plan de cuentas, Asientos pendientes, Centros de costo, Fechas de cierre, Métricas de uso, Sistema de diseño.
+Hoy · Pedidos · Preparación y envío · Mercado Libre · Catálogo y stock · Mayoristas · Contabilidad · Tesorería · Reportes · Sistema.
+Ítems: Inicio, Pedidos, Devoluciones, Presupuestos, Remitos, Preparar, Tandas de picking, Despacho, Preguntas, Mensajes, Reclamos, Salud de publicaciones, Catálogo, Depósitos, Ajustes de stock, Transferencias de stock, Productos sin vincular, Stock y precios por canal, Calidad de datos, Rubros, Costos y rentabilidad, Listas de precios, Aumento masivo, Ficha de clientes, Clientes, Invitaciones y solicitudes, Tienda (configuración), Reportes, Integraciones, Usuarios y permisos, Auditoría, Expresos (transportes), Datos de la empresa, Libro diario, Plan de cuentas, Asientos pendientes, Centros de costo, Fechas de cierre, Cajas y bancos, Movimientos de caja y banco, Transferencias entre cuentas, Saldos de liquidez, Extractos bancarios, Conciliación bancaria, Medios de cobro, Conceptos de tesorería, Métricas de uso, Sistema de diseño.
 
 ## Pendiente de Deutsch
 

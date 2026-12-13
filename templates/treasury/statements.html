@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Extractos bancarios · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Extractos bancarios</h1>
+  <div class="ui-pagehead__actions">{% if can_import %}<a href="{% url 'treasury:statement_import' %}" class="ui-btn ui-btn--primary">Importar extracto</a>{% endif %}
+  {% if perms.treasury.reconcile_statement %}<a href="{% url 'treasury:reconcile' %}" class="ui-btn ui-btn--ghost">Conciliar</a>{% endif %}</div></div>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Cuenta</th><th scope="col">Archivo</th><th scope="col">Usuario</th><th scope="col" style="text-align:right">Filas</th><th scope="col" style="text-align:right">Nuevas</th><th scope="col" style="text-align:right">Repetidas</th></tr></thead>
+  <tbody>{% for i in items %}<tr><td>{{ i.created_at|date:"d/m/Y H:i" }}</td><td>{{ i.account }}</td><td>{{ i.file_name }}</td><td>{{ i.created_by|default:"" }}</td><td style="text-align:right">{{ i.total_rows }}</td><td style="text-align:right">{{ i.imported_rows }}</td><td style="text-align:right">{{ i.skipped_rows }}</td></tr>
+  {% empty %}<tr><td colspan="7">Todavía no importaste ningún extracto.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% endblock %}

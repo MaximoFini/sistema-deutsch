@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Transferencias entre cuentas · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Transferencias entre cuentas</h1>
+  <div class="ui-pagehead__actions">{% if perms.treasury.add_fundstransfer %}<a href="{% url 'treasury:transfer_create' %}" class="ui-btn ui-btn--primary">Nueva transferencia</a>{% endif %}</div></div>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col">Observaciones</th><th scope="col">Estado</th><th scope="col" style="text-align:right">Importe</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for t in items %}<tr>
+    <td>{{ t.date|date:"d/m/Y" }}</td><td>{{ t.from_account }}</td><td>{{ t.to_account }}</td><td>{{ t.description }}</td>
+    <td>{% if t.reverted_at %}{% chip "Revertida" "neutral" "dot" %}{% else %}Vigente{% endif %}</td>
+    <td style="text-align:right">${{ t.amount|floatformat:"2g" }}</td>
+    <td>{% if can_revert and not t.reverted_at %}<a href="{% url 'treasury:transfer_revert' t.pk %}">Revertir</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7">Todavía no hay transferencias.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% endblock %}

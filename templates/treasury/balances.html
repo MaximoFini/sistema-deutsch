@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Saldos de liquidez · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Saldos de liquidez</h1></div>
+<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+  <label>Desde <input type="date" name="desde" value="{{ since|date:'Y-m-d' }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ until|date:'Y-m-d' }}"></label>
+  <button class="ui-btn ui-btn--ghost">Ver</button>
+</form>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Cuenta</th><th scope="col" style="text-align:right">Saldo al {{ since|date:"d/m/Y" }}</th><th scope="col" style="text-align:right">Ingresos</th><th scope="col" style="text-align:right">Egresos</th><th scope="col" style="text-align:right">Saldo al {{ until|date:"d/m/Y" }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.account }}</td><td style="text-align:right">${{ r.start|floatformat:"2g" }}</td><td style="text-align:right">${{ r.income|floatformat:"2g" }}</td><td style="text-align:right">${{ r.expense|floatformat:"2g" }}</td><td style="text-align:right">${{ r.end|floatformat:"2g" }}</td></tr>
+  {% empty %}<tr><td colspan="5">Todavía no hay cuentas.</td></tr>{% endfor %}</tbody>
+  {% if rows %}<tfoot><tr><th scope="row">Total</th><td style="text-align:right">${{ totals.start|floatformat:"2g" }}</td><td style="text-align:right">${{ totals.income|floatformat:"2g" }}</td><td style="text-align:right">${{ totals.expense|floatformat:"2g" }}</td><td style="text-align:right"><strong>${{ totals.end|floatformat:"2g" }}</strong></td></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}

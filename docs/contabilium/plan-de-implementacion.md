@@ -126,6 +126,7 @@ Ventas por cliente (se fusiona con Ranking), Tracking de horas, Compras por dest
 | RC-02 Núcleo contable (DDEV-100) | Hecho, apagado | Conectar ventas, compras y caja a `post_event`; validar el plan con el contador |
 | RC-03 Catálogo y ficha del cliente (DDEV-101) | Hecho | Padrón real (certificado), combos, 14 rubros de Contabilium, filtro por proveedor (con RC-09) |
 | RC-04 Presupuestos y remitos (DDEV-102) | Hecho | Remito desde una transferencia entre depósitos; factura al convertir (llega con RC-05); remito electrónico si el contador lo pide |
-| RC-11 y siguientes | Backlog | Todo |
+| RC-11 Tesorería (DDEV-109) | Hecho | Cheques (solo si Deutsch los usa), turnos y arqueo de caja (RC-12), cargar cuentas reales y saldos iniciales; los pagos de TN y ML no generan movimiento (entran por extracto) |
+| RC-05 y siguientes | Backlog | Todo |
 
 El detalle técnico vive en [`specs/reemplazo-contabilium/`](../../specs/reemplazo-contabilium/design.md) y la decisión de fondo en [ADR 0002](../adr/0002-reemplazo-de-contabilium.md). Nada de esto está commiteado todavía.
