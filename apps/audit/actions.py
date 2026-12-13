@@ -38,6 +38,18 @@ ACTIONS: dict[str, str] = {
     "delivery_note.updated": "Remito editado",
     "delivery_note.voided": "Remito anulado",
     "customer.created": "Cliente creado",
+    # RC-11 · tesorería
+    "treasury.account_created": "Cuenta de tesorería creada",
+    "treasury.account_updated": "Cuenta de tesorería editada",
+    "treasury.movement_created": "Movimiento de tesorería cargado",
+    "treasury.movement_reverted": "Movimiento de tesorería revertido",
+    "treasury.transfer_created": "Transferencia entre cuentas registrada",
+    "treasury.transfer_reverted": "Transferencia entre cuentas revertida",
+    "treasury.concept_changed": "Concepto de tesorería cambiado",
+    "treasury.collection_rules_changed": "Medios de cobro de tesorería cambiados",
+    "treasury.statement_imported": "Extracto bancario importado",
+    "treasury.reconciled": "Línea del extracto conciliada",
+    "treasury.unreconciled": "Línea del extracto desconciliada",
     # RC-02 · contabilidad
     "accounting.manual_entry_created": "Asiento manual cargado",
     "accounting.manual_entry_deleted": "Asiento manual borrado",

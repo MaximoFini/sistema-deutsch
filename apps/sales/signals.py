@@ -12,3 +12,8 @@ from django.dispatch import Signal
 order_status_changed = Signal()
 order_placed = Signal()  # RC-13: entró un pedido nuevo (el stock lo reserva `apps.inventory.orders`)
 order_invoice_changed = Signal()
+
+# RC-11: un cobro quedó confirmado o dejó de estarlo. Lo escucha `apps.treasury` (medios de cobro → cuenta).
+# Se envía con `payment`, `document` y `user`.
+payment_confirmed = Signal()
+payment_reverted = Signal()

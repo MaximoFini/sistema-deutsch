@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Nueva transferencia · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'treasury:transfers' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a transferencias</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Nueva transferencia entre cuentas</h1></div>
+<p class="ui-help">Por ejemplo, depositar el efectivo del local en el banco. Se carga un egreso en el origen y un ingreso en el destino, los dos o ninguno.</p>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem" novalidate>{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.from_account %}
+  {% ui_field form.to_account %}
+  {% ui_field form.date %}
+  {% ui_field form.amount %}
+  {% ui_field form.description %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Registrar transferencia</button><a href="{% url 'treasury:transfers' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

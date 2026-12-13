@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Conciliación bancaria · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Conciliación bancaria{% if account %} · {{ account }}{% endif %}</h1>
+  <div class="ui-pagehead__actions">
+    {% if perms.treasury.import_statement %}<a href="{% url 'treasury:statement_import' %}" class="ui-btn ui-btn--secondary">Importar extracto</a>{% endif %}
+    {% if account and lines %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="cuenta" value="{{ account.pk }}"><button class="ui-btn ui-btn--primary" name="action" value="auto">Conciliar los pares seguros</button></form>{% endif %}
+  </div></div>
+<form method="get" class="ui-filterbar" aria-label="Elegir la cuenta a conciliar">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Cuenta</span><select name="cuenta" class="ui-input"><option value="">Elegí una cuenta</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if account and account.pk == a.pk %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Ver conciliación</span></button></div>
+  </div>
+</form>
+{% if account %}
+{% include "ui/components/help.html" with title="¿Cómo se concilia?" lines=howto %}
+<ul class="ui-kpis" style="margin-top:1rem">
+  <li class="ui-kpi"><span class="ui-kpi__label">Líneas del extracto sin conciliar</span><span class="ui-kpi__value">{{ lines|length }}</span></li>
+  <li class="ui-kpi"><span class="ui-kpi__label">Movimientos sin línea de extracto</span><span class="ui-kpi__value">{{ movements|length }}</span></li>
+  <li class="ui-kpi"><span class="ui-kpi__label">Líneas ya conciliadas</span><span class="ui-kpi__value">{{ reconciled }}</span></li>
+</ul>
+<h2 class="ui-h2">Líneas del extracto sin conciliar ({{ lines|length }})</h2>
+{% if lines %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Líneas del extracto que todavía no tienen un movimiento</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Referencia</th><th scope="col" class="ui-num">Importe</th><th scope="col">Qué hacer</th></tr></thead>
+  <tbody>{% for item in lines %}<tr>
+    <td class="ui-nowrap">{{ item.line.date|date:"d/m/Y" }}</td><td>{{ item.line.description }}</td><td>{{ item.line.reference|default:"—" }}</td>
+    <td class="ui-num">{{ item.line.amount|money }}<br><span class="ui-subline">{% if item.line.amount < 0 %}Egreso{% else %}Ingreso{% endif %}</span></td>
+    <td>
+      {% if item.candidates %}<form method="post" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.5rem">{% csrf_token %}<input type="hidden" name="cuenta" value="{{ account.pk }}"><input type="hidden" name="line" value="{{ item.line.pk }}">
+        <label class="sr-only" for="mov-{{ item.line.pk }}">Movimiento del sistema para {{ item.line.description }}</label>
+        <select name="movement" id="mov-{{ item.line.pk }}" class="ui-input" style="width:auto;max-width:22rem">{% for m in item.candidates %}<option value="{{ m.pk }}">{{ m.date|date:"d/m/Y" }} · {{ m.description|default:m.concept|default:"Sin detalle"|truncatechars:40 }}</option>{% endfor %}</select>
+        <button class="ui-btn ui-btn--sm ui-btn--secondary" name="action" value="match">Conciliar</button></form>
+      {% else %}<p class="ui-subline" style="margin-bottom:.5rem">No hay un movimiento del mismo importe cerca de esa fecha.</p>{% endif %}
+      <details class="ui-more"><summary>Crear el movimiento desde esta línea</summary>
+        <form method="post" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.5rem">{% csrf_token %}<input type="hidden" name="cuenta" value="{{ account.pk }}"><input type="hidden" name="line" value="{{ item.line.pk }}">
+          <label class="sr-only" for="con-{{ item.line.pk }}">Concepto del movimiento nuevo</label>
+          <select name="concept" id="con-{{ item.line.pk }}" class="ui-input" style="width:auto"><option value="">Sin concepto</option>{% for c in concepts %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select>
+          <button class="ui-btn ui-btn--sm ui-btn--secondary" name="action" value="create">Crear y conciliar</button></form></details>
+    </td></tr>
+  {% endfor %}</tbody></table></div>
+{% else %}{% include "ui/components/empty.html" with icon="check" title="No hay líneas sin conciliar" text="Todo lo que trae el extracto ya tiene su movimiento. Si el banco te mandó uno nuevo, importalo." %}{% endif %}
+<h2 class="ui-h2" style="margin-top:1.5rem">Movimientos del sistema sin línea de extracto ({{ movements|length }})</h2>
+{% if movements %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Movimientos del sistema que el extracto todavía no muestra</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Observaciones</th><th scope="col" class="ui-num">Importe</th></tr></thead>
+  <tbody>{% for m in movements %}<tr><td class="ui-nowrap">{{ m.date|date:"d/m/Y" }}</td><td>{{ m.concept|default:"—" }}</td><td>{{ m.description|default:"—" }}</td><td class="ui-num">{% if m.direction == "out" %}-{% endif %}{{ m.amount|money }}<br><span class="ui-subline">{% if m.direction == "out" %}Egreso{% else %}Ingreso{% endif %}</span></td></tr>
+  {% endfor %}</tbody></table></div>
+{% else %}{% include "ui/components/empty.html" with icon="check" title="No hay movimientos pendientes" text="Todos los movimientos del sistema ya aparecen en el extracto." %}{% endif %}
+<h2 class="ui-h2" style="margin-top:1.5rem">Últimas conciliadas</h2>
+{% if done %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Últimas líneas conciliadas</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Estado</th><th scope="col" class="ui-num">Importe</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for l in done %}<tr><td class="ui-nowrap">{{ l.date|date:"d/m/Y" }}</td><td>{{ l.description }}</td><td>{% chip "Conciliada" "success" "check" %}</td><td class="ui-num">{{ l.amount|money }}</td>
+    <td><form method="post">{% csrf_token %}<input type="hidden" name="cuenta" value="{{ account.pk }}"><input type="hidden" name="line" value="{{ l.pk }}"><button class="ui-btn ui-btn--sm ui-btn--ghost" name="action" value="unmatch">Desconciliar<span class="sr-only"> {{ l.description }}</span></button></form></td></tr>
+  {% endfor %}</tbody></table></div>
+{% else %}{% include "ui/components/empty.html" with icon="inbox" title="Todavía no conciliaste nada" %}{% endif %}
+{% else %}
+{% include "ui/components/empty.html" with icon="check" title="Elegí una cuenta para conciliar" text="Se concilian los bancos y las billeteras contra su extracto. La caja de efectivo no tiene extracto." %}
+{% endif %}
+{% endblock %}

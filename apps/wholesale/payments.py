@@ -32,6 +32,7 @@ from apps.inventory import services as inventory
 from apps.inventory.models import StockMovement
 from apps.sales import states
 from apps.sales.models import Payment, SalesDocument
+from apps.sales.signals import payment_confirmed
 
 from . import catalog, mail
 from .accounts import store_url
@@ -214,6 +215,7 @@ def confirm_payment(doc: SalesDocument, *, user, request=None) -> None:
     payment.amount = doc.total
     payment.paid_at = now
     payment.save()
+    payment_confirmed.send(sender=Payment, payment=payment, document=doc, user=user)  # RC-11: tesorería
     _move_status(doc, states.NEW, user=user, reason="Pago confirmado", request=request)
     audit.record(
         user,
@@ -256,6 +258,7 @@ def mark_cash_collected(doc: SalesDocument, *, user, request=None) -> None:
     payment.amount = doc.total
     payment.paid_at = timezone.now()
     payment.save(update_fields=["status", "amount", "paid_at", "updated_at"])
+    payment_confirmed.send(sender=Payment, payment=payment, document=doc, user=user)  # RC-11: tesorería
     audit.record(
         user, "order.payment_updated", doc, request=request, before={"cobrado": False},
         after={"cobrado": True, "medio": "cash", "monto": str(doc.total)},

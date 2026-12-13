@@ -67,6 +67,17 @@
 - **Remito X** (`DeliveryNote`, `DeliveryNoteLine`): interno, no es comprobante de ARCA (consulta 11.2 del plan: si el contador pide remito electrónico, va con RC-05). Numeración por punto de venta con `DocumentCounter` (fila bloqueada con `select_for_update`; si la transacción se deshace no quedan huecos). Se emite desde un pedido (lo pendiente: `pedido − remitido en remitos vigentes`) o desde un presupuesto. No mueve stock. Se anula, no se borra: el número no se reutiliza. PDF con ORIGINAL y DUPLICADO, sin precios.
 - Permisos: `sales.view/add/change/approve_quote`, `sales.view/add/change/void_deliverynote`.
 
+## 6c. Tesorería (RC-11)
+
+- **Cuentas** (`TreasuryAccount`): caja, banco o billetera, siempre en pesos, con saldo inicial a una fecha de corte. Desactivar una cuenta guarda la fecha de baja; no admite movimientos desde ese día y no se puede desactivar si tiene un medio de cobro activo.
+- **Movimientos** (`Movement`): libro de solo altas. `save()` rechaza editar y `delete()` rechaza borrar; corregir es revertir con motivo (`reverses`, uno a uno). Importe > 0 (restricción en la base), sin fecha futura ni anterior al saldo inicial. Saldo = inicial + ingresos − egresos.
+- **Transferencias** (`FundsTransfer`): dos movimientos en una `transaction.atomic`; origen distinto de destino. Revertir la transferencia revierte las dos patas.
+- **Cobros**: `apps.sales.signals.payment_confirmed` y `payment_reverted` los envían `apps/wholesale/payments.py` (transferencia confirmada y efectivo cobrado) y `apps/sales/manual.py` (cobro del pedido manual). `apps/treasury/payments.py` los escucha y, según la regla de «Medios de cobro» (`CollectionRule`: medio → cuenta), crea el ingreso con `source_key = payment:<id>` (idempotente). Sin regla, no pasa nada. Un error de tesorería no frena el cobro: deja un aviso. Los pagos de Tiendanube y Mercado Libre no generan movimiento (se liquidan en las billeteras y entran por extracto).
+- **Extracto y conciliación** (`StatementImport`, `StatementLine`): CSV con importes en formato argentino, validado entero; si una fila falla no se graba ninguna y se muestra OK o ERROR por fila. La clave `dedupe_key` (cuenta, fecha, importe, referencia, repetición) evita duplicar al reimportar. Se concilia una línea con un movimiento del mismo importe y signo en la misma cuenta; lo no conciliado queda visible. También se puede crear el movimiento desde la línea (comisiones, impuestos).
+- **Contabilidad**: con `ACCOUNTING_ENABLED` apagado no pasa nada; encendido, los movimientos con cuenta contable y contrapartida llaman a `apps.accounting.services.post_event`.
+- Permisos: `treasury.view_movement`, `add_movement`, `revert_movement`, `add_fundstransfer`, `manage_accounts`, `view_statementline`, `import_statement`, `reconcile_statement`. Solo el Administrador.
+- **Afuera**: cheques (la spec los marca condicionales: solo si Deutsch los usa), turnos y arqueo (RC-12) y punto de venta (RC-12).
+
 ## 7. Qué falta conectar
 
 - Ventas, compras y caja todavía **no publican eventos** a `post_event`.

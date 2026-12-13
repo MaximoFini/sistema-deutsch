@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Nuevo movimiento · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'treasury:movements' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a movimientos</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Nuevo movimiento</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem" novalidate>{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.account %}
+  {% ui_field form.date %}
+  {% ui_field form.direction %}
+  {% ui_field form.amount %}
+  {% ui_field form.concept %}
+  {% ui_field form.method %}
+  {% ui_field form.reference %}
+  {% ui_field form.description %}
+  {% ui_field form.counter_account_code %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar movimiento</button><a href="{% url 'treasury:movements' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

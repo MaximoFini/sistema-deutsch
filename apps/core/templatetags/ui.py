@@ -5,7 +5,10 @@ Uso: `{% load ui %}` y después `{% icon "truck" %}`, `{% status_chip order.stat
 `templates/ui/components/` que se usan con `{% include ... with ... %}` (ver /estilo/).
 """
 
+from decimal import Decimal, InvalidOperation
+
 from django import forms, template
+from django.utils.formats import number_format
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -78,3 +81,16 @@ def get_item(obj, key):
         return obj[key]
     except (KeyError, TypeError, IndexError):
         return getattr(obj, str(key), "")
+
+
+@register.filter
+def money(value):
+    """Importe en pesos con formato argentino: $1.234,56; los negativos van como -$1.234,56."""
+    if value in (None, ""):
+        return ""
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation:
+        return ""
+    text = number_format(abs(amount), 2, use_l10n=True, force_grouping=True)
+    return f"-${text}" if amount < 0 else f"${text}"

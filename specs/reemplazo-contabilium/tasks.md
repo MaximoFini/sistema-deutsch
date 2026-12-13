@@ -12,7 +12,7 @@ El detalle de cada ticket (alcance y criterios) está en `docs/contabilium/` sec
 - [x] **RC-13 · Inventario** (DDEV-111)
 - [x] **RC-02 · Núcleo contable y centros de costo** (DDEV-100) — falta conectar ventas, compras y caja, y la validación del contador
 - [x] **RC-03 · Catálogo comercial y ficha del cliente** (DDEV-101) — falta padrón real, combos y los 14 rubros de Contabilium
-- [ ] **RC-11 · Tesorería** (DDEV-109)
+- [x] **RC-11 · Tesorería** (DDEV-109) — falta cheques (solo si se usan), turnos y arqueo (RC-12) y que Deutsch cargue sus cuentas y saldos iniciales
 
 ## Ola 2
 

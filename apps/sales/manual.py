@@ -16,7 +16,7 @@ from apps.pricing.models import PriceList
 
 from . import payments, states
 from .models import Payment, SalesDocument, SalesLine, Shipment
-from .signals import order_invoice_changed
+from .signals import order_invoice_changed, payment_confirmed, payment_reverted
 
 # Canales cuyo cobro y facturación se editan a mano desde la ficha (M4; M8 suma la tienda mayorista).
 EDITABLE_CHANNELS = ("manual", "mayorista")
@@ -261,6 +261,12 @@ def update_payment(doc: SalesDocument, *, paid: bool, method: str, user, request
     payment.paid_at = (payment.paid_at or timezone.now()) if paid else None
     payment.amount = doc.total
     payment.save()
+    if (
+        paid
+    ):  # RC-11: tesorería registra el ingreso (o lo corrige si cambió el medio) y lo revierte al desmarcar
+        payment_confirmed.send(sender=Payment, payment=payment, document=doc, user=user)
+    elif before["cobrado"]:
+        payment_reverted.send(sender=Payment, payment=payment, document=doc, user=user)
     audit.record(
         user,
         "order.payment_updated",

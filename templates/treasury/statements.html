@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Extractos bancarios · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Extractos bancarios</h1>
+  <div class="ui-pagehead__actions">{% if perms.treasury.reconcile_statement %}<a href="{% url 'treasury:reconcile' %}" class="ui-btn ui-btn--secondary">Conciliar</a>{% endif %}
+  {% if can_import %}<a href="{% url 'treasury:statement_import' %}" class="ui-btn ui-btn--primary">Importar extracto</a>{% endif %}</div></div>
+{% include "ui/components/help.html" with text="Acá queda el historial de los archivos que se importaron. Si subís dos veces el mismo extracto, las líneas repetidas se omiten y no se duplica nada." %}
+{% if items %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Extractos importados, del más nuevo al más viejo</caption>
+  <thead><tr><th scope="col">Importado el</th><th scope="col">Cuenta</th><th scope="col">Archivo</th><th scope="col">Usuario</th><th scope="col" class="ui-num">Filas</th><th scope="col" class="ui-num">Nuevas</th><th scope="col" class="ui-num">Repetidas</th></tr></thead>
+  <tbody>{% for i in items %}<tr><td class="ui-nowrap">{{ i.created_at|date:"d/m/Y H:i" }}</td><td>{{ i.account }}</td><td>{{ i.file_name }}</td><td>{{ i.created_by|default:"—" }}</td><td class="ui-num">{{ i.total_rows }}</td><td class="ui-num">{{ i.imported_rows }}</td><td class="ui-num">{{ i.skipped_rows }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% else %}
+{% url 'treasury:statement_import' as import_url %}
+{% if can_import %}{% include "ui/components/empty.html" with icon="list" title="Todavía no importaste ningún extracto" text="Bajá el extracto del banco en CSV e importalo para conciliarlo con los movimientos del sistema." action_href=import_url action_label="Importar extracto" %}{% else %}{% include "ui/components/empty.html" with icon="list" title="Todavía no se importó ningún extracto" %}{% endif %}
+{% endif %}
+{% endblock %}
