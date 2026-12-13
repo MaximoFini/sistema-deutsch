@@ -3,11 +3,18 @@
 {% block title %}Conceptos de tesorería · Deutsch{% endblock %}
 {% block content %}
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Conceptos de tesorería</h1></div>
-<p class="ui-help">Las categorías para clasificar movimientos (comisiones, impuestos, retenciones…). Los del sistema no se tocan.</p>
-<form method="post" class="ui-panel" style="display:flex;gap:.75rem;align-items:end;margin-bottom:1rem">{% csrf_token %}
-  {% ui_field form.name %}<button class="ui-btn ui-btn--primary">Agregar concepto</button>
+<p class="ui-help">Las categorías para clasificar movimientos (comisiones, impuestos, retenciones…). Los del sistema no se tocan; los tuyos se pueden desactivar y dejan de aparecer al cargar movimientos.</p>
+<form method="post" class="ui-filterbar" aria-label="Agregar un concepto" novalidate>{% csrf_token %}
+  <div class="ui-filterbar__main">
+    <div class="ui-field ui-field--inline ui-field--grow{% if form.name.errors %} ui-field--error{% endif %}"><label class="ui-label" for="{{ form.name.id_for_label }}">{{ form.name.label }} <span class="ui-required" aria-hidden="true">*</span></label>{{ form.name }}{% if form.name.errors %}<p class="ui-error" id="{{ form.name.auto_id }}-error">{{ form.name.errors|join:" " }}</p>{% endif %}</div>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--primary">Agregar concepto</button></div>
+  </div>
 </form>
-<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Estado</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
-<tbody>{% for c in concepts %}<tr><td>{{ c.name }}</td><td>{% if c.code %}Del sistema{% elif c.is_active %}Activo{% else %}Inactivo{% endif %}</td>
-  <td>{% if not c.code %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="toggle" value="{{ c.pk }}"><button class="ui-btn ui-btn--sm ui-btn--ghost">{% if c.is_active %}Desactivar{% else %}Activar{% endif %}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Conceptos de tesorería</caption>
+  <thead><tr><th scope="col">Concepto</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for c in concepts %}<tr><td>{{ c.name }}</td>
+    <td>{% if c.code %}{% chip "Del sistema" "info" "shield" %}{% elif c.is_active %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Inactivo" "neutral" "pause" %}{% endif %}</td>
+    <td class="ui-nowrap">{% if not c.code %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="toggle" value="{{ c.pk }}"><button class="ui-btn ui-btn--sm ui-btn--ghost">{% if c.is_active %}Desactivar{% else %}Activar{% endif %}<span class="sr-only"> {{ c.name }}</span></button></form>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
 {% endblock %}

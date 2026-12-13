@@ -4,21 +4,27 @@
 {% block content %}
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Cajas y bancos</h1>
   <div class="ui-pagehead__actions">
-    {% if perms.treasury.add_fundstransfer %}<a href="{% url 'treasury:transfer_create' %}" class="ui-btn ui-btn--ghost">Transferir entre cuentas</a>{% endif %}
-    {% if perms.treasury.add_movement %}<a href="{% url 'treasury:movement_create' %}" class="ui-btn ui-btn--ghost">Nuevo movimiento</a>{% endif %}
+    {% if perms.treasury.add_fundstransfer %}<a href="{% url 'treasury:transfer_create' %}" class="ui-btn ui-btn--secondary">Transferir entre cuentas</a>{% endif %}
+    {% if perms.treasury.add_movement %}<a href="{% url 'treasury:movement_create' %}" class="ui-btn ui-btn--secondary">Nuevo movimiento</a>{% endif %}
     {% if perms.treasury.manage_accounts %}<a href="{% url 'treasury:account_create' %}" class="ui-btn ui-btn--primary">Nueva cuenta</a>{% endif %}
   </div></div>
-<p class="ui-help">Saldo = saldo inicial + ingresos − egresos. Todo en pesos. Los movimientos no se editan: se corrigen revirtiéndolos.</p>
+{% include "ui/components/help.html" with text="Saldo = saldo inicial + ingresos − egresos. Todo en pesos. Los movimientos no se editan: se corrigen revirtiéndolos." %}
+{% if rows %}
+<ul class="ui-kpis"><li class="ui-kpi"><span class="ui-kpi__label">Plata en cuentas activas</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ total|money }}</span></li></ul>
 <div class="ui-table-wrap"><table class="ui-table">
-  <thead><tr><th scope="col">Tipo</th><th scope="col">Nombre</th><th scope="col">Banco o proveedor</th><th scope="col">Estado</th><th scope="col" style="text-align:right">Saldo actual</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <caption class="sr-only">Cuentas de tesorería con su saldo actual</caption>
+  <thead><tr><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Banco o proveedor</th><th scope="col">Estado</th><th scope="col" class="ui-num">Saldo actual</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
   <tbody>{% for a, saldo in rows %}<tr>
+    <td><a class="ui-link" href="{% url 'treasury:movements' %}?cuenta={{ a.pk }}">{{ a.name }}</a></td>
     <td>{{ a.get_kind_display }}</td>
-    <td><a href="{% url 'treasury:movements' %}?cuenta={{ a.pk }}">{{ a.name }}</a></td>
-    <td>{{ a.bank_name }}{% if a.account_number %} · {{ a.account_number }}{% endif %}</td>
-    <td>{% if a.is_active %}Activa{% else %}Inactiva desde {{ a.deactivated_on|date:"d/m/Y" }}{% endif %}</td>
-    <td style="text-align:right">${{ saldo|floatformat:"2g" }}</td>
-    <td>{% if perms.treasury.manage_accounts %}<a href="{% url 'treasury:account_edit' a.pk %}">Editar</a>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="6">Todavía no hay cuentas. Creá la caja del local, el banco y las billeteras para empezar.</td></tr>{% endfor %}</tbody>
-  {% if rows %}<tfoot><tr><th scope="row" colspan="4">Total de cuentas activas</th><td style="text-align:right"><strong>${{ total|floatformat:"2g" }}</strong></td><td></td></tr></tfoot>{% endif %}
+    <td>{{ a.bank_name }}{% if a.account_number %}<span class="ui-subline"> · {{ a.account_number }}</span>{% endif %}</td>
+    <td>{% if a.is_active %}{% chip "Activa" "success" "check" %}{% else %}{% chip "Inactiva" "neutral" "pause" %}{% if a.deactivated_on %} <span class="ui-subline">desde {{ a.deactivated_on|date:"d/m/Y" }}</span>{% endif %}{% endif %}</td>
+    <td class="ui-num">{{ saldo|money }}</td>
+    <td class="ui-nowrap"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'treasury:movements' %}?cuenta={{ a.pk }}">Ver movimientos</a>{% if perms.treasury.manage_accounts %} <a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'treasury:account_edit' a.pk %}">Editar<span class="sr-only"> {{ a.name }}</span></a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
 </table></div>
+{% else %}
+{% url 'treasury:account_create' as create_url %}
+{% if perms.treasury.manage_accounts %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay cuentas" text="Creá la caja del local, el banco y las billeteras (Mercado Pago, Pago Nube) para empezar a cargar movimientos." action_href=create_url action_label="Crear la primera cuenta" %}{% else %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay cuentas" text="Pedile a quien administra tesorería que cree la caja del local, el banco y las billeteras." %}{% endif %}
+{% endif %}
 {% endblock %}

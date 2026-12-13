@@ -10,10 +10,12 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views.generic import FormView, ListView, TemplateView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit import services as audit
+from apps.core.templatetags.ui import money as _money
 
 from . import services, statements
 from .forms import (
@@ -42,6 +44,12 @@ COLLECTION_METHODS = [
     ("mercadopago", "Mercado Pago"),
     ("other", "Otro"),
 ]
+
+
+def _describe_movement(m) -> str:
+    kind = "Ingreso" if m.direction == Movement.Direction.IN else "Egreso"
+    text = f"{m.date:%d/%m/%Y} · {kind} de {_money(m.amount)} en {m.account}"
+    return f"{text} · {m.description}" if m.description else text
 
 
 def _date(value):
@@ -120,7 +128,7 @@ class MovementListView(PanelPermissionRequiredMixin, ListView):
 
     def get_queryset(self):
         f = self.filters()
-        qs = Movement.objects.select_related("account", "concept", "created_by").select_related("reversal")
+        qs = Movement.objects.select_related("account", "concept", "created_by", "reversal", "statement_line")
         if f["cuenta"].isdigit():
             qs = qs.filter(account_id=int(f["cuenta"]))
         if f["tipo"] in Movement.Direction.values:
@@ -197,7 +205,8 @@ class MovementListView(PanelPermissionRequiredMixin, ListView):
             concepts=Concept.objects.order_by("name"),
             direction_choices=Movement.Direction.choices,
             origin_choices=Movement.Origin.choices,
-            querystring="&".join(f"{k}={v}" for k, v in f.items() if v),
+            querystring=urlencode({k: v for k, v in f.items() if v}),
+            show_opening=bool(account) and not any(v for k, v in f.items() if k != "cuenta"),
             can_revert=self.request.user.has_perm("treasury.revert_movement"),
         )
         return ctx
@@ -239,7 +248,10 @@ class MovementRevertView(PanelPermissionRequiredMixin, FormView):
     def get_context_data(self, **kwargs):
         obj = self.get_object()
         return super().get_context_data(
-            title="Revertir movimiento", subject=str(obj), back=reverse("treasury:movements"), **kwargs
+            title="Revertir movimiento",
+            subject=_describe_movement(obj),
+            back=reverse("treasury:movements"),
+            **kwargs,
         )
 
     def form_valid(self, form):
@@ -306,9 +318,10 @@ class TransferRevertView(PanelPermissionRequiredMixin, FormView):
         )
 
     def get_context_data(self, **kwargs):
+        t = self.get_object()
         return super().get_context_data(
             title="Revertir transferencia",
-            subject=str(self.get_object()),
+            subject=f"{t.date:%d/%m/%Y} · {_money(t.amount)} de {t.from_account} a {t.to_account}",
             back=reverse("treasury:transfers"),
             **kwargs,
         )
@@ -348,6 +361,8 @@ class ConceptView(PanelPermissionRequiredMixin, TemplateView):
                 request=request,
                 after={"activo": concept.is_active},
             )
+            state = "Activamos" if concept.is_active else "Desactivamos"
+            messages.success(request, f"{state} el concepto «{concept}».")
             return redirect("treasury:concepts")
         form = ConceptForm(request.POST)
         if form.is_valid():
@@ -420,9 +435,14 @@ class BalancesView(PanelPermissionRequiredMixin, TemplateView):
         today = timezone.localdate()
         since = _date(self.request.GET.get("desde")) or today.replace(day=1)
         until = _date(self.request.GET.get("hasta")) or today
+        swapped = since > until
+        if swapped:  # «desde» posterior a «hasta»: se dan vuelta y se avisa en la pantalla
+            since, until = until, since
         rows = services.liquidity(since, until)
         totals = {k: sum((r[k] for r in rows), services.ZERO) for k in ("start", "income", "expense", "end")}
-        return super().get_context_data(rows=rows, totals=totals, since=since, until=until, **kwargs)
+        return super().get_context_data(
+            rows=rows, totals=totals, since=since, until=until, swapped=swapped, **kwargs
+        )
 
 
 class StatementListView(PanelPermissionRequiredMixin, ListView):
@@ -445,6 +465,23 @@ class StatementImportView(PanelPermissionRequiredMixin, FormView):
     permission_required = "treasury.import_statement"
     template_name = "treasury/statement_import.html"
     form_class = StatementUploadForm
+    HOWTO = [
+        "Un archivo CSV (lo exporta el banco o lo armás en Excel y lo guardás como CSV) con la primera fila de encabezados.",
+        "Columnas obligatorias: Fecha (dd/mm/aaaa), Concepto e Importe. El importe va con signo: positivo es ingreso y negativo, egreso.",
+        "Si el importe no lleva signo, agregá una columna Tipo con «ingreso» o «egreso». También sirve un extracto con columnas Débito y Crédito.",
+        "Opcionales: Referencia, Categoría y Observaciones. Ejemplo: Fecha,Concepto,Referencia,Importe / 04/12/2026,Comisión mensual,CM-1204,-1200.00",
+        "Si subís dos veces el mismo archivo, las líneas repetidas se omiten y no se duplica nada.",
+    ]
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["howto"] = self.HOWTO
+        if ctx.get("rows"):
+            total, bad = len(ctx["rows"]), ctx["bad"]
+            ctx["summary"] = f"Se leyeron {total} fila{'s' if total != 1 else ''}: " + (
+                f"{bad} con error." if bad else "todas OK."
+            )
+        return ctx
 
     def post(self, request, *args, **kwargs):
         form = self.get_form()
@@ -458,7 +495,8 @@ class StatementImportView(PanelPermissionRequiredMixin, FormView):
             else:
                 text, name = form.cleaned_data["csv_text"], form.cleaned_data["file_name"] or "extracto.csv"
                 if not text:
-                    raise statements.StatementError("Elegí el archivo CSV del extracto.")
+                    form.add_error("file", "Elegí el archivo CSV del extracto.")
+                    return self.form_invalid(form)
             rows = statements.parse_statement(text)
             bad = sum(1 for r in rows if not r.ok)
             if "confirm" in request.POST and upload is None:
@@ -487,6 +525,12 @@ class StatementImportView(PanelPermissionRequiredMixin, FormView):
 class ReconcileView(PanelPermissionRequiredMixin, TemplateView):
     permission_required = "treasury.reconcile_statement"
     template_name = "treasury/reconcile.html"
+    HOWTO = [
+        "Una línea del extracto se concilia con un movimiento del sistema del mismo importe y hasta 3 días de diferencia.",
+        "«Conciliar los pares seguros» concilia solo las líneas que tienen un único candidato de los dos lados.",
+        "Lo que está en el banco y no en el sistema (comisiones, impuestos) se crea desde la línea, con «Crear el movimiento desde esta línea».",
+        "Si te equivocaste, «Desconciliar» deja la línea y el movimiento como estaban.",
+    ]
 
     def get_account(self):
         raw = self.request.GET.get("cuenta") or self.request.POST.get("cuenta") or ""
@@ -505,7 +549,7 @@ class ReconcileView(PanelPermissionRequiredMixin, TemplateView):
         )
         return super().get_context_data(
             account=account, accounts=accounts, concepts=Concept.objects.filter(is_active=True, code__isnull=True),
-            done=done, **data, **kwargs,
+            done=done, howto=self.HOWTO, **data, **kwargs,
         )  # fmt: skip
 
     def post(self, request):

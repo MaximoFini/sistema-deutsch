@@ -3,15 +3,24 @@
 {% block title %}Saldos de liquidez · Deutsch{% endblock %}
 {% block content %}
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Saldos de liquidez</h1></div>
-<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
-  <label>Desde <input type="date" name="desde" value="{{ since|date:'Y-m-d' }}"></label>
-  <label>Hasta <input type="date" name="hasta" value="{{ until|date:'Y-m-d' }}"></label>
-  <button class="ui-btn ui-btn--ghost">Ver</button>
+<p class="ui-help">Cuánta plata había en cada cuenta al comienzo y al cierre del período, y cuánto entró y salió en el medio. El saldo del cierre = saldo del comienzo + ingresos − egresos.</p>
+<form method="get" class="ui-filterbar" aria-label="Elegir el período">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Desde</span><input type="date" name="desde" value="{{ since|date:'Y-m-d' }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Hasta</span><input type="date" name="hasta" value="{{ until|date:'Y-m-d' }}" class="ui-input"></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Ver saldos</span></button></div>
+  </div>
 </form>
+{% if swapped %}{% include "ui/components/alert.html" with tone="info" title="Dimos vuelta las fechas" text="La fecha «desde» era posterior a «hasta», así que las cambiamos de lugar." %}{% endif %}
+{% if rows %}
 <div class="ui-table-wrap"><table class="ui-table">
-  <thead><tr><th scope="col">Cuenta</th><th scope="col" style="text-align:right">Saldo al {{ since|date:"d/m/Y" }}</th><th scope="col" style="text-align:right">Ingresos</th><th scope="col" style="text-align:right">Egresos</th><th scope="col" style="text-align:right">Saldo al {{ until|date:"d/m/Y" }}</th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{{ r.account }}</td><td style="text-align:right">${{ r.start|floatformat:"2g" }}</td><td style="text-align:right">${{ r.income|floatformat:"2g" }}</td><td style="text-align:right">${{ r.expense|floatformat:"2g" }}</td><td style="text-align:right">${{ r.end|floatformat:"2g" }}</td></tr>
-  {% empty %}<tr><td colspan="5">Todavía no hay cuentas.</td></tr>{% endfor %}</tbody>
-  {% if rows %}<tfoot><tr><th scope="row">Total</th><td style="text-align:right">${{ totals.start|floatformat:"2g" }}</td><td style="text-align:right">${{ totals.income|floatformat:"2g" }}</td><td style="text-align:right">${{ totals.expense|floatformat:"2g" }}</td><td style="text-align:right"><strong>${{ totals.end|floatformat:"2g" }}</strong></td></tr></tfoot>{% endif %}
+  <caption class="sr-only">Saldos por cuenta entre el {{ since|date:"d/m/Y" }} y el {{ until|date:"d/m/Y" }}</caption>
+  <thead><tr><th scope="col">Cuenta</th><th scope="col" class="ui-num">Saldo al {{ since|date:"d/m/Y" }}</th><th scope="col" class="ui-num">Ingresos</th><th scope="col" class="ui-num">Egresos</th><th scope="col" class="ui-num">Saldo al {{ until|date:"d/m/Y" }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.account }}</td><td class="ui-num">{{ r.start|money }}</td><td class="ui-num">{{ r.income|money }}</td><td class="ui-num">{{ r.expense|money }}</td><td class="ui-num">{{ r.end|money }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td><strong>Total</strong></td><td class="ui-num">{{ totals.start|money }}</td><td class="ui-num">{{ totals.income|money }}</td><td class="ui-num">{{ totals.expense|money }}</td><td class="ui-num"><strong>{{ totals.end|money }}</strong></td></tr></tfoot>
 </table></div>
+{% else %}
+{% url 'treasury:account_create' as create_url %}
+{% if perms.treasury.manage_accounts %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay cuentas" text="Creá una caja, un banco o una billetera para ver sus saldos." action_href=create_url action_label="Nueva cuenta" %}{% else %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay cuentas" %}{% endif %}
+{% endif %}
 {% endblock %}

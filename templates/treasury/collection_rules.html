@@ -4,10 +4,12 @@
 {% block content %}
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Medios de cobro</h1></div>
 <p class="ui-help">Elegí qué cuenta recibe cada medio. Al confirmar un cobro de un pedido mayorista o manual en ese medio, el ingreso se carga solo en la cuenta; si el cobro se deshace, se revierte. Sin cuenta, no se carga nada. Los cobros de Tiendanube y Mercado Libre no pasan por acá: la plata llega a la billetera y se concilia con el extracto.</p>
+{% if not accounts %}{% include "ui/components/alert.html" with tone="warning" title="Todavía no hay cuentas activas" text="Creá una caja, un banco o una billetera en «Cajas y bancos» para poder asignarla a un medio de cobro." %}{% endif %}
 <form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
   {% for code, label, current in rows %}
-  <label>{{ label }} <select name="rule_{{ code }}"><option value="">Sin cuenta (no genera movimiento)</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if current == a.pk %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+  <div class="ui-field"><label class="ui-label" for="rule_{{ code }}">{{ label }}</label>
+    <select name="rule_{{ code }}" id="rule_{{ code }}" class="ui-input"><option value="">Sin cuenta (no genera movimiento)</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if current == a.pk %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></div>
   {% endfor %}
-  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar</button></div>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar medios de cobro</button></div>
 </form>
 {% endblock %}

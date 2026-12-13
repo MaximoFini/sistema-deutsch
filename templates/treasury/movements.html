@@ -4,30 +4,43 @@
 {% block content %}
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Movimientos de caja y banco{% if account %} · {{ account }}{% endif %}</h1>
   <div class="ui-pagehead__actions">
-    <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--ghost">Exportar CSV</a>
+    <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--secondary">Exportar CSV</a>
     {% if perms.treasury.add_movement %}<a href="{% url 'treasury:movement_create' %}{% if account %}?cuenta={{ account.pk }}{% endif %}" class="ui-btn ui-btn--primary">Nuevo movimiento</a>{% endif %}
   </div></div>
-<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
-  <label>Cuenta <select name="cuenta"><option value="">Todas</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if f.cuenta == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
-  <label>Tipo <select name="tipo"><option value="">Todos</option>{% for code, label in direction_choices %}<option value="{{ code }}" {% if f.tipo == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Concepto <select name="concepto"><option value="">Todos</option>{% for c in concepts %}<option value="{{ c.pk }}" {% if f.concepto == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
-  <label>Origen <select name="origen"><option value="">Todos</option>{% for code, label in origin_choices %}<option value="{{ code }}" {% if f.origen == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Desde <input type="date" name="desde" value="{{ f.desde }}"></label>
-  <label>Hasta <input type="date" name="hasta" value="{{ f.hasta }}"></label>
-  <label>Buscar <input type="search" name="q" value="{{ f.q }}" placeholder="Observaciones o referencia"></label>
-  <button class="ui-btn ui-btn--ghost">Filtrar</button>
+{% if account %}<p class="ui-help">Con una cuenta elegida se ve el saldo después de cada movimiento. Los movimientos no se editan: se corrigen con «Revertir».</p>{% endif %}
+<form method="get" class="ui-filterbar" aria-label="Filtrar los movimientos">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Cuenta</span><select name="cuenta" class="ui-input"><option value="">Todas</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if f.cuenta == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Tipo</span><select name="tipo" class="ui-input"><option value="">Todos</option>{% for code, label in direction_choices %}<option value="{{ code }}" {% if f.tipo == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Desde</span><input type="date" name="desde" value="{{ f.desde }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Hasta</span><input type="date" name="hasta" value="{{ f.hasta }}" class="ui-input"></label>
+  </div>
+  <div class="ui-filterbar__more">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Concepto</span><select name="concepto" class="ui-input"><option value="">Todos</option>{% for c in concepts %}<option value="{{ c.pk }}" {% if f.concepto == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Origen</span><select name="origen" class="ui-input"><option value="">Todos</option>{% for code, label in origin_choices %}<option value="{{ code }}" {% if f.origen == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Buscar</span><input type="search" name="q" value="{{ f.q }}" placeholder="Observaciones o referencia" class="ui-input"></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button> <a href="{% url 'treasury:movements' %}" class="ui-link">Limpiar</a></div>
+  </div>
 </form>
+{% if items or account %}
 <div class="ui-table-wrap"><table class="ui-table">
-  <thead><tr><th scope="col">Fecha</th>{% if not account %}<th scope="col">Cuenta</th>{% endif %}<th scope="col">Concepto</th><th scope="col">Observaciones</th><th scope="col">Estado</th><th scope="col" style="text-align:right">Ingreso</th><th scope="col" style="text-align:right">Egreso</th>{% if account %}<th scope="col" style="text-align:right">Saldo</th>{% endif %}<th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <caption class="sr-only">Movimientos de caja y banco, del más nuevo al más viejo</caption>
+  <thead><tr><th scope="col">Fecha</th>{% if not account %}<th scope="col">Cuenta</th>{% endif %}<th scope="col">Concepto</th><th scope="col">Detalle</th><th scope="col">Estado</th><th scope="col" class="ui-num">Ingreso</th><th scope="col" class="ui-num">Egreso</th>{% if account %}<th scope="col" class="ui-num">Saldo</th>{% endif %}<th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
   <tbody>{% for m in items %}<tr>
-    <td>{{ m.date|date:"d/m/Y" }}</td>{% if not account %}<td>{{ m.account }}</td>{% endif %}
-    <td>{{ m.concept|default:"" }}</td><td>{{ m.description }}{% if m.reference %} <small>({{ m.reference }})</small>{% endif %}</td>
-    <td>{% if m.reversal %}{% chip "Revertido" "neutral" "dot" %}{% elif m.origin == "reversal" %}{% chip "Contramovimiento" "info" "dot" %}{% else %}{{ m.get_origin_display }}{% endif %}</td>
-    <td style="text-align:right">{% if m.direction == "in" %}${{ m.amount|floatformat:"2g" }}{% endif %}</td>
-    <td style="text-align:right">{% if m.direction == "out" %}${{ m.amount|floatformat:"2g" }}{% endif %}</td>
-    {% if account %}<td style="text-align:right">${{ running|get_item:m.pk|floatformat:"2g" }}</td>{% endif %}
-    <td>{% if can_revert and not m.reversal and m.origin != "reversal" and not m.transfer_id %}<a href="{% url 'treasury:movement_revert' m.pk %}">Revertir</a>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="9">No hay movimientos con ese filtro.</td></tr>{% endfor %}</tbody>
+    <td class="ui-nowrap">{{ m.date|date:"d/m/Y" }}</td>{% if not account %}<td>{{ m.account }}</td>{% endif %}
+    <td>{{ m.concept|default:"" }}</td>
+    <td>{{ m.description|default:"—" }}{% if m.reference %} <span class="ui-subline">({{ m.reference }})</span>{% endif %}{% if m.origin == "payment" or m.origin == "import" %}<br><span class="ui-subline">{{ m.get_origin_display }}</span>{% endif %}</td>
+    <td>{% if m.reversal %}{% chip "Revertido" "neutral" "return" %}{% elif m.origin == "reversal" %}{% chip "Contramovimiento" "info" "return" %}{% endif %}{% if m.statement_line %} {% chip "Conciliado" "success" "check" %}{% endif %}</td>
+    <td class="ui-num">{% if m.direction == "in" %}{{ m.amount|money }}{% endif %}</td>
+    <td class="ui-num">{% if m.direction == "out" %}{{ m.amount|money }}{% endif %}</td>
+    {% if account %}<td class="ui-num">{{ running|get_item:m.pk|money }}</td>{% endif %}
+    <td class="ui-nowrap">{% if can_revert and not m.reversal and m.origin != "reversal" and not m.transfer_id and not m.statement_line %}<a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'treasury:movement_revert' m.pk %}">Revertir</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="9">No hay movimientos con esos filtros. <a class="ui-link" href="{% url 'treasury:movements' %}{% if account %}?cuenta={{ account.pk }}{% endif %}">Ver todos</a></td></tr>{% endfor %}
+  {% if show_opening and not page_obj.has_next %}<tr><td class="ui-nowrap">{{ account.opening_date|date:"d/m/Y" }}</td><td colspan="2"><strong>Saldo inicial</strong></td><td></td><td></td><td></td><td class="ui-num">{{ account.opening_balance|money }}</td><td></td></tr>{% endif %}</tbody>
 </table></div>
 {% include "ui/components/pagination.html" %}
+{% else %}
+{% if f.desde or f.hasta or f.q or f.tipo or f.concepto or f.origen %}{% include "ui/components/empty.html" with icon="search" title="No hay movimientos con esos filtros" text="Probá con otras fechas o sacá algún filtro." %}
+{% else %}{% url 'treasury:movement_create' as create_url %}{% if perms.treasury.add_movement %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay movimientos" text="Cargá el primer ingreso o egreso de una caja, banco o billetera." action_href=create_url action_label="Nuevo movimiento" %}{% else %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay movimientos" %}{% endif %}{% endif %}
+{% endif %}
 {% endblock %}

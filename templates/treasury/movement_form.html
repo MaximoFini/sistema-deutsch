@@ -4,7 +4,7 @@
 {% block content %}
 <a href="{% url 'treasury:movements' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a movimientos</span></a>
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Nuevo movimiento</h1></div>
-<form method="post" class="ui-panel ui-stack" style="max-width: 40rem">{% csrf_token %}
+<form method="post" class="ui-panel ui-stack" style="max-width: 40rem" novalidate>{% csrf_token %}
   {% if form.errors %}{% form_errors form %}{% endif %}
   {% ui_field form.account %}
   {% ui_field form.date %}

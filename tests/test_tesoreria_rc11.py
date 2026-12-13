@@ -745,7 +745,7 @@ def test_cargar_un_movimiento_desde_la_pantalla(admin_client, caja):
     m = Movement.objects.get()
     assert m.amount == D("12000") and m.direction == OUT and m.created_by is not None
     page = admin_client.get(reverse("treasury:movements") + f"?cuenta={caja.pk}").content.decode()
-    assert "Flete" in page and "-12.000,00" in page.replace("\xa0", "")
+    assert "Flete" in page and "-$12.000,00" in page.replace("\xa0", "")
 
 
 def test_un_error_de_regla_se_muestra_en_el_formulario_y_no_graba(admin_client, caja):
@@ -927,3 +927,76 @@ def test_semilla_de_conceptos_y_aviso():
     assert Concept.objects.filter(code__in=["payment", "transfer", "reversal"]).count() == 3
     assert Concept.objects.filter(name="Impuesto a los débitos y créditos").exists()
     assert AlertType.objects.filter(code="treasury.collection_failed").exists()
+
+
+# ── Revisión en el navegador (pantallas) ─────────────────────────────────────
+
+
+def test_importes_con_formato_argentino_aun_con_navegador_en_es_generico(admin_client, caja):
+    """Un navegador en «es» (no «es-AR») no tiene que cambiar los puntos de miles por espacios."""
+    services.record_movement(caja, date=today(), direction=IN, amount=D("1234567.5"), description="Venta")
+    page = admin_client.get(reverse("treasury:accounts"), headers={"accept-language": "es"}).content.decode()
+    assert "$1.234.567,50" in page
+
+
+def test_filtro_money_muestra_los_negativos_con_el_signo_adelante():
+    from apps.core.templatetags.ui import money
+
+    assert money(D("1234.5")) == "$1.234,50"
+    assert money(D("-85.3")) == "-$85,30"
+    assert money(None) == ""
+
+
+def test_movimientos_de_una_cuenta_cierran_con_la_fila_de_saldo_inicial(admin_client, caja):
+    caja.opening_balance = D("5000")
+    caja.save()
+    services.record_movement(caja, date=today(), direction=OUT, amount=D("200"), description="Flete")
+    url = reverse("treasury:movements")
+    page = admin_client.get(f"{url}?cuenta={caja.pk}").content.decode()
+    assert "Saldo inicial" in page and "$5.000,00" in page and "$4.800,00" in page
+    assert "Saldo inicial" not in admin_client.get(f"{url}?cuenta={caja.pk}&q=Flete").content.decode()
+
+
+def test_importe_negativo_o_cero_se_rechaza_con_mensaje_claro(admin_client, caja):
+    base = {"account": caja.pk, "date": today().isoformat(), "direction": "in"}
+    for bad in ("-5", "0", ""):
+        resp = admin_client.post(reverse("treasury:movement_create"), {**base, "amount": bad})
+        assert resp.status_code == 200
+        text = resp.content.decode()
+        assert "El importe tiene que ser mayor a 0." in text or "Ingresá el importe." in text
+    assert not Movement.objects.exists()
+
+
+def test_reversion_muestra_el_movimiento_con_importe_formateado(admin_client, caja):
+    m = services.record_movement(caja, date=today(), direction=OUT, amount=D("12500.5"), description="Flete")
+    page = admin_client.get(reverse("treasury:movement_revert", args=[m.pk])).content.decode()
+    assert "Egreso de $12.500,50 en Caja del local" in page
+
+
+def test_movimiento_conciliado_no_ofrece_revertir_y_se_marca(admin_client, banco):
+    m = services.record_movement(banco, date=today(), direction=OUT, amount=D("100"), description="Comisión")
+    stmt = statements.import_statement(
+        banco, f"Fecha,Concepto,Importe\n{today():%d/%m/%Y},Comisión,-100\n", file_name="x.csv", user=None
+    )
+    statements.reconcile(stmt.lines.get(), m, user=None)
+    page = admin_client.get(reverse("treasury:movements")).content.decode()
+    assert "Conciliado" in page and reverse("treasury:movement_revert", args=[m.pk]) not in page
+
+
+def test_importar_sin_archivo_marca_el_campo(admin_client, banco):
+    resp = admin_client.post(reverse("treasury:statement_import"), {"account": banco.pk})
+    assert resp.status_code == 200
+    assert "Elegí el archivo CSV del extracto." in resp.content.decode()
+
+
+def test_saldos_con_desde_posterior_a_hasta_da_vuelta_las_fechas_y_avisa(admin_client, caja):
+    resp = admin_client.get(reverse("treasury:balances"), {"desde": "2026-12-20", "hasta": "2026-12-01"})
+    assert resp.status_code == 200
+    assert "Dimos vuelta las fechas" in resp.content.decode()
+    assert "Dimos vuelta" not in admin_client.get(reverse("treasury:balances")).content.decode()
+
+
+def test_activar_y_desactivar_un_concepto_avisa(admin_client):
+    concept = Concept.objects.create(name="Gastos de prueba")
+    resp = admin_client.post(reverse("treasury:concepts"), {"toggle": concept.pk}, follow=True)
+    assert "Desactivamos el concepto «Gastos de prueba»." in resp.content.decode()

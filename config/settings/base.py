@@ -110,6 +110,8 @@ AXES_LOCKOUT_TEMPLATE = "accounts/lockout.html"  # mensaje en castellano (no el 
 AXES_LOCKOUT_CALLABLE = "apps.wholesale.lockout.lockout_response"
 
 LANGUAGE_CODE = "es-ar"
+# Solo castellano argentino: un navegador en «es» o «es-ES» no cambia el formato de los números (1.234,56).
+LANGUAGES = [("es-ar", "Español (Argentina)")]
 TIME_ZONE = "America/Argentina/Buenos_Aires"
 USE_I18N = True
 USE_TZ = True

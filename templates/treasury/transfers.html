@@ -4,14 +4,21 @@
 {% block content %}
 <div class="ui-pagehead"><h1 class="ui-pagehead__title">Transferencias entre cuentas</h1>
   <div class="ui-pagehead__actions">{% if perms.treasury.add_fundstransfer %}<a href="{% url 'treasury:transfer_create' %}" class="ui-btn ui-btn--primary">Nueva transferencia</a>{% endif %}</div></div>
+{% include "ui/components/help.html" with text="Pasar plata de una cuenta a otra deja dos movimientos: un egreso en el origen y un ingreso en el destino. Para corregirla se revierte la transferencia completa." %}
+{% if items %}
 <div class="ui-table-wrap"><table class="ui-table">
-  <thead><tr><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col">Observaciones</th><th scope="col">Estado</th><th scope="col" style="text-align:right">Importe</th><th scope="col"><span class="ui-sr-only">Acciones</span></th></tr></thead>
+  <caption class="sr-only">Transferencias entre cuentas, de la más nueva a la más vieja</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col">Observaciones</th><th scope="col">Estado</th><th scope="col" class="ui-num">Importe</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
   <tbody>{% for t in items %}<tr>
-    <td>{{ t.date|date:"d/m/Y" }}</td><td>{{ t.from_account }}</td><td>{{ t.to_account }}</td><td>{{ t.description }}</td>
-    <td>{% if t.reverted_at %}{% chip "Revertida" "neutral" "dot" %}{% else %}Vigente{% endif %}</td>
-    <td style="text-align:right">${{ t.amount|floatformat:"2g" }}</td>
-    <td>{% if can_revert and not t.reverted_at %}<a href="{% url 'treasury:transfer_revert' t.pk %}">Revertir</a>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="7">Todavía no hay transferencias.</td></tr>{% endfor %}</tbody>
+    <td class="ui-nowrap">{{ t.date|date:"d/m/Y" }}</td><td>{{ t.from_account }}</td><td>{{ t.to_account }}</td><td>{{ t.description|default:"—" }}</td>
+    <td>{% if t.reverted_at %}{% chip "Revertida" "neutral" "return" %}<br><span class="ui-subline">{{ t.reverted_at|date:"d/m/Y" }}{% if t.revert_reason %} · {{ t.revert_reason }}{% endif %}</span>{% else %}{% chip "Vigente" "success" "check" %}{% endif %}</td>
+    <td class="ui-num">{{ t.amount|money }}</td>
+    <td class="ui-nowrap">{% if can_revert and not t.reverted_at %}<a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'treasury:transfer_revert' t.pk %}">Revertir</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
 </table></div>
 {% include "ui/components/pagination.html" %}
+{% else %}
+{% url 'treasury:transfer_create' as create_url %}
+{% if perms.treasury.add_fundstransfer %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay transferencias" text="Por ejemplo, depositar el efectivo del local en el banco." action_href=create_url action_label="Nueva transferencia" %}{% else %}{% include "ui/components/empty.html" with icon="wallet" title="Todavía no hay transferencias" %}{% endif %}
+{% endif %}
 {% endblock %}
