@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Remitos · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Remitos</h1>
+  <div class="ui-pagehead__actions"><a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--ghost">Exportar CSV</a></div></div>
+<p class="ui-muted">Los remitos se emiten desde la ficha de un pedido o de un presupuesto. No muestran precios ni mueven stock.</p>
+<form method="get" class="ui-panel" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+  <label>Buscar <input type="search" name="q" value="{{ f.q }}" placeholder="Cliente, domicilio o número"></label>
+  <label>Desde <input type="date" name="desde" value="{{ f.desde }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ f.hasta }}"></label>
+  <label><input type="checkbox" name="anulados" value="1" {% if f.anulados == "1" %}checked{% endif %}> Incluir anulados</label>
+  <button class="ui-btn ui-btn--ghost">Filtrar</button>
+</form>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Número</th><th scope="col">Fecha</th><th scope="col">Cliente</th><th scope="col">Domicilio</th><th scope="col">Pedido</th><th scope="col">Estado</th></tr></thead>
+  <tbody>{% for n in items %}<tr>
+    <td><a href="{% url 'remitos:detail' n.pk %}">{{ n.full_number }}</a></td><td>{{ n.issued_on|date:"d/m/Y" }}</td><td>{{ n.customer }}</td><td>{{ n.address }}</td>
+    <td>{% if n.order %}{{ n.order.channel_reference }}{% endif %}</td><td>{% if n.voided_at %}Anulado{% else %}Vigente{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">No hay remitos con ese filtro.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% endblock %}

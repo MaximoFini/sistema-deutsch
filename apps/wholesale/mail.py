@@ -45,6 +45,7 @@ VARIABLES = {
     "transporte": "Transporte",
     "seguimiento": "Código de seguimiento",
     "cobro": "Cobro en el local (efectivo)",
+    "presupuesto": "Número de presupuesto",
 }
 
 
@@ -69,7 +70,9 @@ def render(code: str, context: dict) -> tuple[str, str, str]:
     return subject, text + footer, html
 
 
-def enqueue(code: str, to: str, context: dict | None = None) -> OutboundEmail | None:
+def enqueue(
+    code: str, to: str, context: dict | None = None, attachment: tuple[str, bytes] | None = None
+) -> OutboundEmail | None:
     """Encola un email. Si falta la plantilla o el destinatario, lo registra en el log y no falla."""
     if not to:
         return None
@@ -79,7 +82,13 @@ def enqueue(code: str, to: str, context: dict | None = None) -> OutboundEmail | 
         logger.error("Plantilla de email inexistente: %s", code)
         return None
     email = OutboundEmail.objects.create(
-        to=to, template_code=code, subject=subject, body_text=text, body_html=html
+        to=to,
+        template_code=code,
+        subject=subject,
+        body_text=text,
+        body_html=html,
+        attachment_name=attachment[0] if attachment else "",
+        attachment_data=attachment[1] if attachment else None,
     )
     if settings.STORE_EMAILS_ENABLED:
         from .tasks import send_email
@@ -130,6 +139,10 @@ def send(email: OutboundEmail) -> bool:
             subject=email.subject, body=email.body_text, from_email=None, to=[email.to]
         )
         message.attach_alternative(email.body_html, "text/html")
+        if email.attachment_data:
+            message.attach(
+                email.attachment_name or "adjunto.pdf", bytes(email.attachment_data), "application/pdf"
+            )
         message.send()
     except Exception as exc:  # noqa: BLE001 - cualquier error del servidor de correo
         email.last_error = str(exc)[:500]

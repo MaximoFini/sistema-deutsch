@@ -80,6 +80,22 @@ NAVIGATION: tuple[Group, ...] = (
                 "Devoluciones",
                 7,
             ),
+            Item(
+                "quotes",
+                "Presupuestos",
+                "quotes:list",
+                ("sales.view_quote",),
+                "list",
+                keywords=("cotización", "propuesta"),
+            ),
+            Item(
+                "delivery_notes",
+                "Remitos",
+                "remitos:list",
+                ("sales.view_deliverynote",),
+                "truck",
+                keywords=("entrega", "remito x"),
+            ),
         ),
     ),
     Group(

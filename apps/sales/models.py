@@ -245,3 +245,183 @@ class ReturnInfo(models.Model):
     class Meta:
         verbose_name = "devolución"
         verbose_name_plural = "devoluciones"
+
+
+# ── RC-04 · presupuestos y remitos ──────────────────────────────────────────────────────────
+
+
+class DocumentCounter(models.Model):
+    """Último número usado por clave (presupuestos, remitos de cada punto de venta). Se incrementa bloqueando la fila."""
+
+    key = models.CharField("clave", max_length=40, primary_key=True)
+    last = models.PositiveIntegerField("último número", default=0)
+
+    class Meta:
+        verbose_name = "numerador"
+        verbose_name_plural = "numeradores"
+
+    def __str__(self) -> str:
+        return f"{self.key}: {self.last}"
+
+
+class Quote(TimeStampedModel):
+    """Presupuesto (RC-04). No reserva ni mueve stock: recién al convertirlo nace un pedido."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Borrador"
+        SENT = "sent", "Enviado"
+        APPROVED = "approved", "Aprobado"
+        REJECTED = "rejected", "Rechazado"
+        CONVERTED = "converted", "Convertido"
+
+    number = models.PositiveIntegerField("número", unique=True, editable=False)
+    customer = models.ForeignKey(
+        "customers.Customer", on_delete=models.PROTECT, related_name="quotes", verbose_name="cliente"
+    )
+    title = models.CharField("título", max_length=150, blank=True)
+    status = models.CharField(
+        "estado", max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True
+    )
+    issued_on = models.DateField("fecha")
+    valid_until = models.DateField("válido hasta", db_index=True)
+    payment_terms = models.CharField("condición de pago", max_length=120, blank=True)
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="vendedor",
+    )
+    notes = models.TextField("observaciones", blank=True)
+    taxed_net = money_field("neto gravado")
+    untaxed_net = money_field("no gravado o exento")
+    vat_total = money_field("IVA")
+    total = money_field("total")
+    sent_at = models.DateTimeField("enviado", null=True, blank=True)
+    converted_order = models.ForeignKey(
+        SalesDocument,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="source_quotes",
+        verbose_name="pedido generado",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        verbose_name = "presupuesto"
+        verbose_name_plural = "presupuestos"
+        ordering = ["-issued_on", "-number"]
+        permissions = [("approve_quote", "Puede aprobar, rechazar y convertir presupuestos")]
+
+    def __str__(self) -> str:
+        return f"Presupuesto {self.number:08d}"
+
+    def is_expired(self, today=None) -> bool:
+        """Vencido: pasó la fecha de validez y todavía no se resolvió (ni se convirtió ni se rechazó)."""
+        from django.utils import timezone
+
+        today = today or timezone.localdate()
+        open_states = (self.Status.DRAFT, self.Status.SENT, self.Status.APPROVED)
+        return self.status in open_states and self.valid_until < today
+
+    @property
+    def display_status(self) -> str:
+        return "Vencido" if self.is_expired() else self.get_status_display()
+
+
+class QuoteLine(models.Model):
+    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
+    variant = models.ForeignKey("catalog.Variant", null=True, blank=True, on_delete=models.PROTECT)
+    sku = models.CharField("SKU", max_length=64, blank=True)
+    description = models.CharField("descripción", max_length=300)
+    quantity = quantity_field("cantidad")
+    unit_price = money_field("precio unitario sin IVA")
+    discount_pct = models.DecimalField("bonificación %", max_digits=5, decimal_places=2, default=0)
+    vat_rate = models.DecimalField("alícuota IVA %", max_digits=5, decimal_places=2, default=21)
+    line_net = money_field("neto de la línea")
+    line_vat = money_field("IVA de la línea")
+
+    class Meta:
+        verbose_name = "línea de presupuesto"
+        verbose_name_plural = "líneas de presupuesto"
+        ordering = ["id"]
+
+    def save(self, *args, **kwargs):
+        from .quotes import line_amounts
+
+        self.line_net, self.line_vat = line_amounts(
+            self.quantity, self.unit_price, self.discount_pct, self.vat_rate
+        )
+        super().save(*args, **kwargs)
+
+
+class DeliveryNote(TimeStampedModel):
+    """Remito interno «X» (RC-04): numeración propia por punto de venta, sin precios, no mueve stock."""
+
+    point_of_sale = models.PositiveSmallIntegerField("punto de venta", default=1)
+    number = models.PositiveIntegerField("número", editable=False)
+    customer = models.ForeignKey(
+        "customers.Customer", on_delete=models.PROTECT, related_name="delivery_notes", verbose_name="cliente"
+    )
+    issued_on = models.DateField("fecha")
+    address = models.CharField("domicilio de entrega", max_length=300)
+    sales_condition = models.CharField("condición de venta", max_length=120, blank=True)
+    transport = models.CharField("transporte", max_length=150, blank=True)
+    packages = models.PositiveSmallIntegerField("bultos", default=1)
+    notes = models.TextField("observaciones", blank=True)
+    order = models.ForeignKey(
+        SalesDocument,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="delivery_notes",
+        verbose_name="pedido",
+    )
+    quote = models.ForeignKey(
+        Quote,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="delivery_notes",
+        verbose_name="presupuesto",
+    )
+    voided_at = models.DateTimeField("anulado", null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        verbose_name = "remito"
+        verbose_name_plural = "remitos"
+        ordering = ["-issued_on", "-point_of_sale", "-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["point_of_sale", "number"], name="unique_delivery_note_number")
+        ]
+        permissions = [("void_deliverynote", "Puede anular remitos")]
+
+    def __str__(self) -> str:
+        return self.full_number
+
+    @property
+    def full_number(self) -> str:
+        return f"X {self.point_of_sale:04d}-{self.number:08d}"
+
+
+class DeliveryNoteLine(models.Model):
+    note = models.ForeignKey(DeliveryNote, on_delete=models.CASCADE, related_name="lines")
+    order_line = models.ForeignKey(
+        SalesLine, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    variant = models.ForeignKey("catalog.Variant", null=True, blank=True, on_delete=models.PROTECT)
+    sku = models.CharField("SKU", max_length=64, blank=True)
+    description = models.CharField("descripción", max_length=300)
+    quantity = quantity_field("cantidad")
+
+    class Meta:
+        verbose_name = "línea de remito"
+        verbose_name_plural = "líneas de remito"
+        ordering = ["id"]

@@ -28,6 +28,15 @@ ACTIONS: dict[str, str] = {
     "pricing.list_changed": "Lista de precios editada",
     "pricing.mass_update": "Aumento masivo de precios o costos",
     "customer.updated": "Ficha de cliente editada",
+    # RC-04 · presupuestos y remitos
+    "quote.created": "Presupuesto creado",
+    "quote.updated": "Presupuesto editado",
+    "quote.status_changed": "Estado de presupuesto cambiado",
+    "quote.converted": "Presupuesto convertido en pedido",
+    "quote.emailed": "Presupuesto enviado por email",
+    "delivery_note.created": "Remito emitido",
+    "delivery_note.updated": "Remito editado",
+    "delivery_note.voided": "Remito anulado",
     "customer.created": "Cliente creado",
     # RC-02 · contabilidad
     "accounting.manual_entry_created": "Asiento manual cargado",

@@ -94,6 +94,18 @@ NOT_IN_NAV = {
     "inventory:warehouse_create",  # se llega desde Depósitos
     "catalog:product_kind",  # se llega desde la ficha del producto
     "pricing:variant",  # se llega desde Costos y rentabilidad
+    "quotes:create",  # se llega desde Presupuestos
+    "quotes:edit",
+    "quotes:detail",
+    "quotes:pdf",
+    "quotes:action",
+    "quotes:customer_search",
+    "quotes:product_search",
+    "remitos:create",  # se llega desde un pedido o un presupuesto
+    "remitos:detail",
+    "remitos:edit",
+    "remitos:void",
+    "remitos:pdf",
     "customers:create",  # se llega desde Ficha de clientes
     "customers:edit",
     "accounting:account_create",  # se llega desde Plan de cuentas

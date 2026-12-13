@@ -263,6 +263,9 @@ class OutboundEmail(TimeStampedModel):
     attempts = models.PositiveSmallIntegerField("intentos", default=0)
     last_error = models.CharField("último error", max_length=500, blank=True)
     sent_at = models.DateTimeField("enviado", null=True, blank=True)
+    # RC-04: adjunto opcional (el PDF del presupuesto). Se guarda en la base: pesa poco y viaja con el email.
+    attachment_name = models.CharField("nombre del adjunto", max_length=120, blank=True)
+    attachment_data = models.BinaryField("adjunto", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "email a cliente"

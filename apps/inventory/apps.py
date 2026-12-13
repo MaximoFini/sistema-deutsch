@@ -11,6 +11,10 @@ class InventoryConfig(AppConfig):
         from . import orders
 
         order_status_changed.connect(orders.on_status_changed, dispatch_uid="inventory.on_status_changed")
+        # weak=False: con la referencia débil por defecto, Python descarta la lambda enseguida y la reserva
+        # de stock de los pedidos nuevos nunca se ejecutaba.
         order_placed.connect(
-            lambda sender, document, **kw: orders.reserve(document), dispatch_uid="inventory.on_placed"
+            lambda sender, document, **kw: orders.reserve(document),
+            weak=False,
+            dispatch_uid="inventory.on_placed",
         )

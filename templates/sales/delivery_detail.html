@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Remito {{ note.full_number }} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'remitos:list' %}" class="text-sm underline">← Remitos</a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Remito {{ note.full_number }}{% if note.voided_at %} <span class="text-base font-normal text-red-700">· anulado</span>{% endif %}</h1>
+  <div class="ui-pagehead__actions"><a class="ui-btn ui-btn--primary" href="{% url 'remitos:pdf' note.pk %}" target="_blank" rel="noopener">Ver PDF (original y duplicado)</a></div></div>
+<div class="ui-panel" style="margin-bottom:1rem">
+  <p><strong>Cliente:</strong> {{ note.customer }} · <strong>Fecha:</strong> {{ note.issued_on|date:"d/m/Y" }}</p>
+  <p><strong>Domicilio:</strong> {{ note.address }}</p>
+  <p>{% if note.transport %}<strong>Transporte:</strong> {{ note.transport }} · {% endif %}<strong>Bultos:</strong> {{ note.packages }}{% if note.sales_condition %} · <strong>Condición de venta:</strong> {{ note.sales_condition }}{% endif %}</p>
+  {% if note.order %}<p>Pedido: {% if perms.sales.view_salesdocument %}<a class="underline" href="{% url 'sales:detail' note.order.pk %}">{{ note.order.channel_reference }}</a>{% else %}{{ note.order.channel_reference }}{% endif %}</p>{% endif %}
+  {% if note.quote %}<p>Presupuesto: {% if perms.sales.view_quote %}<a class="underline" href="{% url 'quotes:detail' note.quote.pk %}">{{ note.quote.number|stringformat:"08d" }}</a>{% else %}{{ note.quote.number|stringformat:"08d" }}{% endif %}</p>{% endif %}
+  {% if note.notes %}<p>{{ note.notes|linebreaksbr }}</p>{% endif %}
+</div>
+<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Código</th><th scope="col">Descripción</th><th scope="col" style="text-align:right">Cantidad</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.description }}</td><td style="text-align:right">{{ l.quantity|floatformat:"-3" }}</td></tr>{% endfor %}</tbody></table></div>
+{% if not note.voided_at %}
+{% if perms.sales.change_deliverynote %}
+<form method="post" action="{% url 'remitos:edit' note.pk %}" class="ui-panel ui-stack" style="margin-top:1rem;max-width:40rem">{% csrf_token %}
+  <h2 class="font-semibold">Editar encabezado</h2>
+  <label>Domicilio <input name="address" required value="{{ note.address }}" class="w-full"></label>
+  <label>Transporte <input name="transport" value="{{ note.transport }}" class="w-full"></label>
+  <label>Bultos <input name="packages" type="number" min="1" value="{{ note.packages }}"></label>
+  <label>Condición de venta <input name="sales_condition" value="{{ note.sales_condition }}" class="w-full"></label>
+  <label>Observaciones <textarea name="notes" class="w-full">{{ note.notes }}</textarea></label>
+  <div><button class="ui-btn ui-btn--secondary">Guardar</button></div>
+</form>
+{% endif %}
+{% if perms.sales.void_deliverynote %}
+<form method="post" action="{% url 'remitos:void' note.pk %}" style="margin-top:1rem" onsubmit="return confirm('¿Anular el remito? El número no se reutiliza.')">{% csrf_token %}<button class="ui-btn ui-btn--ghost">Anular remito</button></form>
+{% endif %}
+{% endif %}
+{% endblock %}

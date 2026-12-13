@@ -42,7 +42,7 @@ VARIANTS = 500
 # Presupuestos: conteo real medido + un margen chico (sesión, permisos, mensajes).
 BUDGET = {
     "sales:list": 12,  # medido: 9
-    "sales:detail": 17,  # medido: 15 (M5 suma la tanda del pedido)
+    "sales:detail": 20,  # medido: 18 (M5 suma la tanda del pedido; RC-04 suma remitos y presupuesto de origen)
     "catalog:list": 10,  # medido: 7
     "catalog:channel_stock": 12,  # medido: 9
     "catalog:quality": 14,  # medido: 11

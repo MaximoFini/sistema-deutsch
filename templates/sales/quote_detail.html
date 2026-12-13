@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Presupuesto {{ quote.number|stringformat:"08d" }} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'quotes:list' %}" class="text-sm underline">← Presupuestos</a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Presupuesto {{ quote.number|stringformat:"08d" }} <span class="text-base font-normal text-stone-600">· {{ quote.display_status }}</span></h1>
+  <div class="ui-pagehead__actions">
+    <a class="ui-btn ui-btn--ghost" href="{% url 'quotes:pdf' quote.pk %}" target="_blank" rel="noopener">Ver PDF</a>
+    {% if editable and perms.sales.change_quote %}<a class="ui-btn ui-btn--ghost" href="{% url 'quotes:edit' quote.pk %}">Editar</a>{% endif %}
+    {% if perms.sales.add_quote %}<form method="post" action="{% url 'quotes:action' quote.pk 'duplicar' %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--ghost">Duplicar</button></form>{% endif %}
+  </div></div>
+{% if expired %}<p class="ui-panel" role="alert">Este presupuesto está <strong>vencido</strong> ({{ quote.valid_until|date:"d/m/Y" }}). No se puede enviar, aprobar ni convertir: duplicalo con una validez nueva.</p>{% endif %}
+<div class="ui-panel" style="margin-bottom:1rem">
+  <p><strong>Cliente:</strong> {{ quote.customer }} {% if quote.customer.email %}· {{ quote.customer.email }}{% else %}· <em>sin email</em>{% endif %}</p>
+  <p><strong>Fecha:</strong> {{ quote.issued_on|date:"d/m/Y" }} · <strong>Válido hasta:</strong> {{ quote.valid_until|date:"d/m/Y" }}{% if quote.payment_terms %} · <strong>Pago:</strong> {{ quote.payment_terms }}{% endif %}{% if quote.seller %} · <strong>Vendedor:</strong> {{ quote.seller }}{% endif %}</p>
+  {% if quote.title %}<p><strong>{{ quote.title }}</strong></p>{% endif %}
+  {% if quote.sent_at %}<p>Enviado el {{ quote.sent_at|date:"d/m/Y H:i" }}.</p>{% endif %}
+  {% if quote.converted_order %}<p>Convertido en el <a class="underline" href="{% url 'sales:detail' quote.converted_order.pk %}">pedido {{ quote.converted_order.channel_reference }}</a>.</p>{% endif %}
+</div>
+<div class="ui-table-wrap"><table class="ui-table">
+  <thead><tr><th scope="col">Código</th><th scope="col">Descripción</th><th scope="col" style="text-align:right">Cant.</th><th scope="col" style="text-align:right">Precio</th><th scope="col" style="text-align:right">Bonif.</th><th scope="col" style="text-align:right">IVA</th><th scope="col" style="text-align:right">Neto</th></tr></thead>
+  <tbody>{% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.description }}</td><td style="text-align:right">{{ l.quantity|floatformat:"-3" }}</td><td style="text-align:right">${{ l.unit_price|floatformat:"2g" }}</td><td style="text-align:right">{% if l.discount_pct %}{{ l.discount_pct|floatformat:"-2" }} %{% endif %}</td><td style="text-align:right">{{ l.vat_rate|floatformat:"-2" }} %</td><td style="text-align:right">${{ l.line_net|floatformat:"2g" }}</td></tr>{% endfor %}</tbody>
+  <tfoot>
+    <tr><td colspan="6" style="text-align:right">Neto gravado</td><td style="text-align:right">${{ quote.taxed_net|floatformat:"2g" }}</td></tr>
+    <tr><td colspan="6" style="text-align:right">No gravado / exento</td><td style="text-align:right">${{ quote.untaxed_net|floatformat:"2g" }}</td></tr>
+    <tr><td colspan="6" style="text-align:right">IVA</td><td style="text-align:right">${{ quote.vat_total|floatformat:"2g" }}</td></tr>
+    <tr><td colspan="6" style="text-align:right"><strong>Total</strong></td><td style="text-align:right"><strong>${{ quote.total|floatformat:"2g" }}</strong></td></tr>
+  </tfoot>
+</table></div>
+{% if quote.notes %}<p class="ui-panel" style="margin-top:1rem">{{ quote.notes|linebreaksbr }}</p>{% endif %}
+
+<div class="ui-panel" style="margin-top:1rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
+  {% if quote.status != "converted" and quote.status != "rejected" and perms.sales.change_quote %}
+  <form method="post" action="{% url 'quotes:action' quote.pk 'enviar' %}">{% csrf_token %}<button class="ui-btn ui-btn--secondary">Enviar por email con el PDF</button></form>
+  {% endif %}
+  {% for to, label in transitions %}{% if to != "sent" %}
+  <form method="post" action="{% url 'quotes:action' quote.pk 'estado' %}">{% csrf_token %}<input type="hidden" name="to" value="{{ to }}">
+    {% if perms.sales.approve_quote %}<button class="ui-btn ui-btn--ghost">Marcar como {{ label|lower }}</button>{% endif %}</form>
+  {% endif %}{% endfor %}
+  {% if quote.status == "approved" and not expired and perms.sales.approve_quote and perms.sales.add_manual_order %}
+  <form method="post" action="{% url 'quotes:action' quote.pk 'convertir' %}" style="display:flex;gap:.5rem;align-items:end">{% csrf_token %}
+    <label>Entrega <select name="delivery">{% for code, label in delivery_methods %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></label>
+    <button class="ui-btn ui-btn--primary">Convertir en pedido</button></form>
+  {% endif %}
+  {% if perms.sales.add_deliverynote and quote.status != "rejected" %}<a class="ui-btn ui-btn--ghost" href="{% url 'remitos:create' %}?presupuesto={{ quote.pk }}">Generar remito</a>{% endif %}
+</div>
+{% if delivery_notes %}<h2 class="mt-4 font-semibold">Remitos</h2><ul>{% for n in delivery_notes %}<li><a class="underline" href="{% url 'remitos:detail' n.pk %}">{{ n.full_number }}</a> · {{ n.issued_on|date:"d/m/Y" }}{% if n.voided_at %} (anulado){% endif %}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

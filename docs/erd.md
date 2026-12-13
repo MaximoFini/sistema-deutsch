@@ -58,6 +58,14 @@ erDiagram
     User |o--o{ Customer : "vendedor asignado"
     User |o--o{ SalesDocument : "vendedor del documento"
     SalesLine { decimal unit_cost "costo al momento de la venta" }
+    Customer ||--o{ Quote : "presupuestos"
+    Quote ||--o{ QuoteLine : "líneas sin stock"
+    Quote |o--o| SalesDocument : "pedido generado al convertir"
+    Customer ||--o{ DeliveryNote : "remitos X"
+    DeliveryNote ||--o{ DeliveryNoteLine : "líneas sin precio"
+    SalesDocument |o--o{ DeliveryNote : "remitos del pedido"
+    SalesLine |o--o{ DeliveryNoteLine : "lo ya remitido"
+    DocumentCounter { string key "quote, remito-<punto de venta>" }
     Warehouse ||--o{ StockAdjustment : "ajustes"
     StockAdjustment ||--o{ StockAdjustmentLine : "líneas"
     Warehouse ||--o{ StockTransfer : "origen y destino"
