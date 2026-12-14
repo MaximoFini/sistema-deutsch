@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Categorías de compra · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Categorías de compra</h1></div>
+{% include "ui/components/help.html" with text="Sirven para agrupar los comprobantes de compra (por ejemplo: mercadería, librería, mantenimiento). Una categoría que ya se usó no se borra: se desactiva." %}
+<form method="post" class="ui-panel ui-stack" style="max-width:32rem;margin-bottom:1rem" novalidate>{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.name %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Agregar categoría</button></div>
+</form>
+{% if categories %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Categorías de compra</caption>
+  <thead><tr><th scope="col">Nombre</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for c in categories %}<tr><td>{{ c.name }}</td><td>{% if c.is_active %}{% chip "Activa" "success" "check" %}{% else %}{% chip "Inactiva" "neutral" "pause" %}{% endif %}</td>
+    <td><form method="post">{% csrf_token %}<input type="hidden" name="toggle" value="{{ c.pk }}"><button class="ui-btn ui-btn--sm ui-btn--ghost">{% if c.is_active %}Desactivar{% else %}Activar{% endif %}<span class="sr-only"> {{ c.name }}</span></button></form></td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}{% include "ui/components/empty.html" with icon="tag" title="Todavía no hay categorías" text="Agregá la primera arriba." %}{% endif %}
+{% endblock %}

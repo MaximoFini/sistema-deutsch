@@ -119,5 +119,30 @@ def move_on_hand(
     return movement
 
 
+@transaction.atomic
+def receive_purchase(variant, warehouse, quantity, *, reference=None, user=None, note="", reverse=False):
+    """Entrada (o salida, si la cantidad es negativa) de mercadería por una compra (RC-09).
+
+    Solo actúa cuando el sistema es el dueño del stock: con Contabilium como dueño devuelve None sin escribir
+    nada (regla de oro) y quien llama avisa en pantalla. `reference` es la línea de la compra (cualquier
+    modelo): este módulo no importa nada de compras. Anular una compra manda `reverse=True`, que deja el
+    movimiento inverso aunque el físico quede por debajo de lo reservado (el original no se borra).
+    """
+    from apps.core import sources
+
+    if not sources.is_owned_by_system("stock"):
+        return None
+    return move_on_hand(
+        variant,
+        warehouse,
+        quantity,
+        kind=StockMovement.Kind.PURCHASE,
+        reference=reference,
+        user=user,
+        note=note,
+        allow_below_reserved=reverse,
+    )
+
+
 class StockError(Exception):
     """Algo que la persona tiene que corregir (el mensaje se muestra tal cual)."""

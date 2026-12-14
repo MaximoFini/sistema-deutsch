@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Compras · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Compras</h1>
+  <div class="ui-pagehead__actions">
+    <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--secondary">Exportar a Excel (CSV)</a>
+    {% if can_add %}<a href="{% url 'purchasing:purchase_create' %}" class="ui-btn ui-btn--primary">Cargar compra</a>{% endif %}
+  </div></div>
+{% include "ui/components/help.html" with text="Acá se cargan las facturas, notas de crédito y de débito que te mandan los proveedores. No se emiten ni pasan por ARCA. Las notas de crédito restan en la cuenta corriente del proveedor." %}
+<form method="get" class="ui-filterbar" aria-label="Filtrar las compras">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Buscar</span><input type="search" name="q" value="{{ f.q }}" placeholder="Número, proveedor o CUIT" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Proveedor</span><select name="proveedor" class="ui-input"><option value="">Todos</option>{% for s in suppliers %}<option value="{{ s.pk }}" {% if f.proveedor == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Período</span><select name="periodo" class="ui-input"><option value="">Todo</option><option value="7" {% if f.periodo == "7" %}selected{% endif %}>Últimos 7 días</option><option value="15" {% if f.periodo == "15" %}selected{% endif %}>Últimos 15 días</option><option value="30" {% if f.periodo == "30" %}selected{% endif %}>Últimos 30 días</option><option value="60" {% if f.periodo == "60" %}selected{% endif %}>Últimos 60 días</option></select></label>
+  </div>
+  <div class="ui-filterbar__more">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Desde</span><input type="date" name="desde" value="{{ f.desde }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Hasta</span><input type="date" name="hasta" value="{{ f.hasta }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Estado</span><select name="estado" class="ui-input"><option value="">Todos</option>{% for code, label in status_choices %}<option value="{{ code }}" {% if f.estado == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button> <a href="{% url 'purchasing:purchases' %}" class="ui-link">Limpiar</a></div>
+  </div>
+</form>
+{% if items %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Comprobantes de compra, del más nuevo al más viejo</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col">Proveedor</th><th scope="col">Moneda</th><th scope="col" class="ui-num">Neto gravado</th><th scope="col" class="ui-num">IVA</th><th scope="col" class="ui-num">No gravado</th><th scope="col" class="ui-num">Percepciones</th><th scope="col" class="ui-num">Desc. global</th><th scope="col" class="ui-num">Total</th></tr></thead>
+  <tbody>{% for p in items %}<tr>
+    <td class="ui-nowrap">{{ p.accounting_date|date:"d/m/Y" }}</td>
+    <td class="ui-nowrap"><a class="ui-link" href="{% url 'purchasing:purchase_detail' p.pk %}">{{ p.short_label }} {{ p.number }}</a>{% if p.is_voided %}<br>{% chip "Anulada" "neutral" "x" %}{% endif %}</td>
+    <td>{{ p.supplier }}</td>
+    <td>{{ p.currency }}{% if p.currency != "ARS" %}<span class="ui-subline"> TC {{ p.exchange_rate|floatformat:"-4" }}</span>{% endif %}</td>
+    <td class="ui-num">{{ p.taxed_total|money }}</td><td class="ui-num">{{ p.vat_amount|money }}</td><td class="ui-num">{{ p.untaxed|money }}</td>
+    <td class="ui-num">{{ p.perceptions_total|money }}</td><td class="ui-num">{{ p.global_discount|money }}</td>
+    <td class="ui-num"><strong>{{ p.total|money }}</strong></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% elif filtered %}
+{% include "ui/components/empty.html" with icon="search" title="No hay compras con esos filtros" text="Probá con otras fechas u otro proveedor." %}
+{% else %}
+{% url 'purchasing:purchase_create' as create_url %}
+{% if can_add %}{% include "ui/components/empty.html" with icon="cart" title="Todavía no hay compras cargadas" text="Cargá la primera factura de un proveedor. Si la compra trae productos, también suma stock y actualiza el costo." action_href=create_url action_label="Cargar compra" %}{% else %}{% include "ui/components/empty.html" with icon="cart" title="Todavía no hay compras cargadas" %}{% endif %}
+{% endif %}
+{% endblock %}

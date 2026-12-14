@@ -8,7 +8,7 @@
 <form method="post" class="ui-panel ui-stack" style="max-width:44rem">{% csrf_token %}
   {% if form.errors %}{% form_errors form %}{% endif %}
   {% ui_field form.target %}{% ui_field form.price_list %}{% ui_field form.mode %}{% ui_field form.value %}
-  {% ui_field form.rubro %}{% ui_field form.sku %}{% ui_field form.name %}
+  {% ui_field form.rubro %}{% ui_field form.sku %}{% ui_field form.name %}{% ui_field form.supplier %}
   <p class="ui-help">Primero ves cuántas variantes toca y el antes y después. No se guarda nada hasta que confirmás. Sobre las listas automáticas no se puede: se recalculan solas. Al cambiar un costo, las variantes con rentabilidad recalculan su precio.</p>
   <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--secondary">Ver vista previa</button></div>
 </form>

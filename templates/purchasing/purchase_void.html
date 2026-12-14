@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Anular compra · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'purchasing:purchase_detail' purchase.pk %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a la compra</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if purchase.effects_applied %}Anular{% else %}Borrar o anular{% endif %} {{ purchase }}</h1></div>
+<p class="ui-help">{{ purchase.supplier }} · {{ purchase.total|money }} · {{ purchase.accounting_date|date:"d/m/Y" }}</p>
+<form method="post" class="ui-panel ui-stack" style="max-width:40rem;margin-bottom:1rem">{% csrf_token %}
+  <h2 class="ui-panel__title">Anular</h2>
+  <p class="ui-help">La compra queda a la vista como anulada y sale de la cuenta corriente. {% if stock_here %}Si sumó o restó stock, se carga el movimiento inverso (el original no se borra).{% endif %} Si ya tenía asiento contable, se genera el contraasiento. El historial de costos no se toca.</p>
+  <label class="ui-field"><span class="ui-label">Motivo (obligatorio)</span><input name="reason" required maxlength="300" class="ui-input"></label>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--danger" name="accion" value="anular">Anular la compra</button><a href="{% url 'purchasing:purchase_detail' purchase.pk %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% if not purchase.effects_applied %}
+<form method="post" class="ui-panel ui-stack" style="max-width:40rem">{% csrf_token %}
+  <h2 class="ui-panel__title">Borrar</h2>
+  <p class="ui-help">Esta compra no movió stock ni costo ni tiene asiento: se puede borrar sin dejar rastro, salvo la auditoría. No se puede deshacer.</p>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--danger" name="accion" value="borrar">Borrar la compra</button></div>
+</form>
+{% endif %}
+{% endblock %}

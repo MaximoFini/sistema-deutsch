@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ purchase }} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'purchasing:purchases' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a compras</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{{ purchase.label }} {{ purchase.number }} {% if purchase.is_voided %}{% chip "Anulada" "neutral" "x" %}{% elif purchase.effects_applied %}{% chip "Con efectos" "info" "check" %}{% endif %}</h1>
+  <div class="ui-pagehead__actions">
+    {% if can_add %}<a class="ui-btn ui-btn--secondary" href="{% url 'purchasing:purchase_create' %}?copiar={{ purchase.pk }}">Duplicar</a>{% endif %}
+    {% if can_edit %}<a class="ui-btn ui-btn--secondary" href="{% url 'purchasing:purchase_edit' purchase.pk %}">{% if purchase.effects_applied %}Editar datos complementarios{% else %}Editar{% endif %}</a>{% endif %}
+    {% if can_void or can_delete %}<a class="ui-btn ui-btn--danger" href="{% url 'purchasing:purchase_void' purchase.pk %}">{% if can_delete %}Borrar o anular{% else %}Anular{% endif %}</a>{% endif %}
+  </div></div>
+{% if purchase.is_voided %}{% include "ui/components/alert.html" with tone="warning" title="Compra anulada" text=purchase.void_reason %}{% endif %}
+{% if purchase.lines.exists and not stock_here and not purchase.is_voided %}{% include "ui/components/alert.html" with tone="info" title="El stock lo maneja Contabilium" text="Esta compra quedó registrada pero no movió stock. El costo de los productos sí se actualizó." %}{% endif %}
+<ul class="ui-kpis">
+  <li class="ui-kpi"><span class="ui-kpi__label">Total ({{ purchase.currency }})</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ purchase.total|money }}</span></li>
+  {% if purchase.currency != "ARS" %}<li class="ui-kpi"><span class="ui-kpi__label">Total en pesos (TC {{ purchase.exchange_rate|floatformat:"-4" }})</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ purchase.total_ars|money }}</span></li>{% endif %}
+  <li class="ui-kpi"><span class="ui-kpi__label">IVA</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ purchase.vat_amount|money }}</span></li>
+</ul>
+<div class="ui-panel" style="margin:1rem 0">
+  <dl class="ui-dl">
+    <dt>Proveedor</dt><dd><a class="ui-link" href="{% url 'purchasing:supplier_detail' purchase.supplier.pk %}">{{ purchase.supplier }}</a> · {{ purchase.supplier.tax_id_type }} {{ purchase.supplier.tax_id }}</dd>
+    <dt>Emisión</dt><dd>{{ purchase.issued_on|date:"d/m/Y" }} · contable {{ purchase.accounting_date|date:"d/m/Y" }}</dd>
+    <dt>Vencimientos</dt><dd>{% if purchase.due_1 %}{{ purchase.due_1|date:"d/m/Y" }}{% else %}—{% endif %}{% if purchase.due_2 %} · {{ purchase.due_2|date:"d/m/Y" }}{% endif %}</dd>
+    {% if purchase.rubro %}<dt>Rubro</dt><dd>{{ purchase.get_rubro_display }}</dd>{% endif %}
+    {% if purchase.category %}<dt>Categoría</dt><dd>{{ purchase.category }}</dd>{% endif %}
+    {% if purchase.warehouse %}<dt>Depósito</dt><dd>{{ purchase.warehouse }}</dd>{% endif %}
+    {% if purchase.order %}<dt>Orden de compra</dt><dd><a class="ui-link" href="{% url 'purchasing:order_detail' purchase.order.pk %}">OC {{ purchase.order.number|stringformat:"06d" }}</a></dd>{% endif %}
+    {% if purchase.attachment %}<dt>Adjunto</dt><dd><a class="ui-link" href="{% url 'purchasing:purchase_attachment' purchase.pk %}" target="_blank" rel="noopener">{{ purchase.attachment_name|default:"Ver comprobante" }}</a></dd>{% endif %}
+    {% if purchase.notes %}<dt>Observaciones</dt><dd>{{ purchase.notes|linebreaksbr }}</dd>{% endif %}
+  </dl>
+</div>
+{% if lines %}
+<h2>Productos</h2>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Líneas de la compra</caption>
+  <thead><tr><th scope="col">Código</th><th scope="col">Descripción</th><th scope="col" class="ui-num">Cantidad</th><th scope="col" class="ui-num">Costo s/IVA</th><th scope="col" class="ui-num">Bonif.</th><th scope="col" class="ui-num">Desc.</th><th scope="col" class="ui-num">IVA</th><th scope="col" class="ui-num">Subtotal</th></tr></thead>
+  <tbody>{% for l in lines %}<tr><td>{{ l.variant.sku|default:"—" }}</td><td>{{ l.description }}</td><td class="ui-num">{{ l.quantity|floatformat:"-3" }}</td><td class="ui-num">{{ l.unit_cost|money }}</td><td class="ui-num">{% if l.bonus_pct %}{{ l.bonus_pct|floatformat:"-2" }} %{% endif %}</td><td class="ui-num">{% if l.discount_1 or l.discount_2 or l.discount_3 %}{{ l.discount_1|floatformat:"-2" }}/{{ l.discount_2|floatformat:"-2" }}/{{ l.discount_3|floatformat:"-2" }}{% endif %}</td><td class="ui-num">{{ l.vat_rate|floatformat:"-2" }} %</td><td class="ui-num">{{ l.net|money }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+<h2>Importes</h2>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Importes e impuestos del comprobante</caption>
+  <tbody>
+    {% if purchase.taxed_2_5 %}<tr><td>Gravado 2,5 %</td><td class="ui-num">{{ purchase.taxed_2_5|money }}</td></tr>{% endif %}
+    {% if purchase.taxed_5 %}<tr><td>Gravado 5 %</td><td class="ui-num">{{ purchase.taxed_5|money }}</td></tr>{% endif %}
+    {% if purchase.taxed_10_5 %}<tr><td>Gravado 10,5 %</td><td class="ui-num">{{ purchase.taxed_10_5|money }}</td></tr>{% endif %}
+    {% if purchase.taxed_21 %}<tr><td>Gravado 21 %</td><td class="ui-num">{{ purchase.taxed_21|money }}</td></tr>{% endif %}
+    {% if purchase.taxed_27 %}<tr><td>Gravado 27 %</td><td class="ui-num">{{ purchase.taxed_27|money }}</td></tr>{% endif %}
+    {% if purchase.untaxed %}<tr><td>No gravado</td><td class="ui-num">{{ purchase.untaxed|money }}</td></tr>{% endif %}
+    {% if purchase.exempt %}<tr><td>Exento</td><td class="ui-num">{{ purchase.exempt|money }}</td></tr>{% endif %}
+    {% if purchase.undiscriminated %}<tr><td>Importe (sin discriminar IVA)</td><td class="ui-num">{{ purchase.undiscriminated|money }}</td></tr>{% endif %}
+    {% if purchase.global_discount %}<tr><td>Descuento global</td><td class="ui-num">-{{ purchase.global_discount|money }}</td></tr>{% endif %}
+    <tr><td><strong>Importes</strong></td><td class="ui-num"><strong>{{ purchase.amounts_total|money }}</strong></td></tr>
+    <tr><td>IVA</td><td class="ui-num">{{ purchase.vat_amount|money }}</td></tr>
+    {% for i in iibb %}<tr><td>Percepción IIBB {{ i.jurisdiction }}</td><td class="ui-num">{{ i.amount|money }}</td></tr>{% endfor %}
+    {% if purchase.vat_perception %}<tr><td>Percepción de IVA</td><td class="ui-num">{{ purchase.vat_perception|money }}</td></tr>{% endif %}
+    {% if purchase.rg5329 %}<tr><td>Percepción IVA RG 5329/2023</td><td class="ui-num">{{ purchase.rg5329|money }}</td></tr>{% endif %}
+    {% if purchase.national_tax %}<tr><td>Impuestos nacionales</td><td class="ui-num">{{ purchase.national_tax|money }}</td></tr>{% endif %}
+    {% if purchase.municipal_tax %}<tr><td>Impuestos municipales</td><td class="ui-num">{{ purchase.municipal_tax|money }}</td></tr>{% endif %}
+    {% if purchase.internal_tax %}<tr><td>Impuestos internos</td><td class="ui-num">{{ purchase.internal_tax|money }}</td></tr>{% endif %}
+    {% if purchase.other_tax %}<tr><td>Otros impuestos</td><td class="ui-num">{{ purchase.other_tax|money }}</td></tr>{% endif %}
+    <tr><td><strong>Total</strong></td><td class="ui-num"><strong>{{ purchase.total|money }}</strong></td></tr>
+  </tbody>
+</table></div>
+{% endblock %}

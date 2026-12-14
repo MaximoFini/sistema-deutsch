@@ -1,0 +1,29 @@
+{# ui:permite-varias-primarias #}
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Importar proveedores · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'purchasing:suppliers' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a proveedores</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Importar proveedores</h1></div>
+<p class="ui-help">Subí un CSV. Primero lo revisamos fila por fila (no se guarda nada) y recién después lo importás, solo si no hay ninguna fila con error. Podés bajar el modelo desde «Exportar» en la lista.</p>
+{% include "ui/components/help.html" with title="¿Cómo tiene que ser el archivo?" lines=howto %}
+<form method="post" enctype="multipart/form-data" class="ui-panel ui-stack" style="max-width:40rem;margin:1rem 0" novalidate>{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.file %}
+  <div class="ui-pagehead__actions"><button class="ui-btn {% if rows and not bad %}ui-btn--secondary{% else %}ui-btn--primary{% endif %}">{% if rows %}Revisar otro archivo{% else %}Revisar archivo{% endif %}</button></div>
+</form>
+{% if rows %}
+{% if bad %}{% include "ui/components/alert.html" with tone="danger" title=summary text="No se importó nada. Corregí las filas con error en el archivo y volvé a subirlo." %}
+{% else %}{% include "ui/components/alert.html" with tone="success" title=summary text="Todo está bien. Revisá la lista y confirmá la importación." %}{% endif %}
+<div class="ui-table-wrap" style="margin-top:1rem"><table class="ui-table">
+  <caption class="sr-only">Resultado de la revisión del archivo, fila por fila</caption>
+  <thead><tr><th scope="col">Fila</th><th scope="col">Resultado</th><th scope="col">Razón social</th><th scope="col">Documento</th><th scope="col">IVA</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.number }}</td><td>{% if r.ok %}{% chip "OK" "success" "check" %}{% else %}{% chip "ERROR" "danger" "x" %}<br><span class="ui-error">{{ r.errors|join:"; " }}</span>{% endif %}</td><td>{{ r.data.legal_name|default:"—" }}</td><td class="ui-nowrap">{{ r.data.tax_id_type }} {{ r.data.tax_id }}</td><td>{{ r.data.vat_condition }}</td></tr>{% endfor %}</tbody></table></div>
+{% if not bad %}
+<form method="post" style="margin-top:1rem">{% csrf_token %}
+  <textarea name="csv_text" hidden>{{ csv_text }}</textarea>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary" name="confirm" value="1">Importar {{ rows|length }} proveedor{{ rows|length|pluralize:",es" }}</button> <a href="{% url 'purchasing:supplier_import' %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,174 @@
+{# ui:permite-varias-primarias #}
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{% if purchase %}Editar compra{% else %}Cargar compra{% endif %} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% if purchase %}{% url 'purchasing:purchase_detail' purchase.pk %}{% else %}{% url 'purchasing:purchases' %}{% endif %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>{% if purchase %}Volver a la compra{% else %}Volver a compras{% endif %}</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if purchase %}Editar {{ purchase }}{% else %}Cargar compra{% endif %}</h1></div>
+{% if errors %}<div class="ui-alert ui-alert--danger" role="alert" tabindex="-1" data-error-summary>{% icon "alert-triangle" %}<div><p class="ui-alert__title">No se pudo guardar la compra. Corregí lo siguiente:</p><ul class="ui-error-list">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% if form.errors and not errors %}{% form_errors form %}{% endif %}
+{% if not stock_here %}{% include "ui/components/alert.html" with tone="info" title="El stock lo maneja Contabilium" text="Si cargás productos, la compra se guarda y actualiza el costo, pero no suma stock. Eso lo hace el sistema cuando pase a ser el dueño del stock." %}{% endif %}
+
+{% if limited %}
+<form method="post" enctype="multipart/form-data" class="ui-panel ui-stack" style="max-width:48rem" novalidate>{% csrf_token %}
+  {% include "ui/components/alert.html" with tone="info" title="Esta compra ya tiene efectos" text="Ya movió stock o costo, o dejó un asiento: los importes, el proveedor y los productos no se editan. Si hay un error, anulala y cargá una nueva con «Duplicar». Acá podés cambiar vencimientos, rubro, categoría, observaciones y el adjunto." %}
+  <p><strong>{{ purchase.supplier }}</strong> · {{ purchase }} · {{ purchase.total|money }}</p>
+  <div class="ui-formgrid">{% ui_field form.due_1 %}{% ui_field form.due_2 %}{% ui_field form.rubro %}{% ui_field form.category %}</div>
+  {% ui_field form.notes %}{% ui_field form.attachment %}
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">Guardar cambios</button><a href="{% url 'purchasing:purchase_detail' purchase.pk %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% else %}
+<form method="post" enctype="multipart/form-data" class="ui-stack" style="max-width:62rem" novalidate id="purchase_form">{% csrf_token %}
+  {% if order %}<input type="hidden" name="order_id" value="{{ order.pk }}">{% include "ui/components/alert.html" with tone="info" title="Compra desde la orden de compra" text="Traemos el proveedor, la moneda, el tipo de cambio y las líneas que faltan recibir de la OC. Ajustá las cantidades a lo que llegó realmente." %}{% endif %}
+
+  <section class="ui-panel ui-stack" aria-labelledby="h_comp"><h2 class="ui-panel__title" id="h_comp">Comprobante</h2>
+    <div class="ui-formgrid ui-formgrid--wide">{% ui_field form.supplier %}{% ui_field form.doc_type %}{% ui_field form.number %}</div>
+    <p class="ui-help" id="type_help">Los tipos que se ofrecen dependen de tu condición de IVA y de la del proveedor.</p>
+  </section>
+
+  <section class="ui-panel ui-stack" aria-labelledby="h_fechas"><h2 class="ui-panel__title" id="h_fechas">Fechas y moneda</h2>
+    <div class="ui-formgrid">{% ui_field form.issued_on %}{% ui_field form.accounting_date %}{% ui_field form.due_1 %}{% ui_field form.due_2 %}</div>
+    <div class="ui-formgrid">{% ui_field form.currency %}{% ui_field form.exchange_rate %}</div>
+  </section>
+
+  <section class="ui-panel ui-stack" aria-labelledby="h_importes"><h2 class="ui-panel__title" id="h_importes">Importes</h2>
+    <fieldset class="ui-field"><legend class="ui-label">¿Cómo la cargás?</legend>
+      <label class="ui-check-row"><input type="radio" name="mode" value="amounts" {% if mode != "lines" %}checked{% endif %}> <span>Solo importes (no toca stock)</span></label>
+      <label class="ui-check-row"><input type="radio" name="mode" value="lines" {% if mode == "lines" %}checked{% endif %}> <span>Con productos (suma stock y actualiza el costo)</span></label>
+    </fieldset>
+
+    <div id="sec_amounts" {% if mode == "lines" %}hidden{% endif %}>
+      <div id="blk_disc" {% if not discriminates %}hidden{% endif %}>
+        <div class="ui-formgrid">{% ui_field form.taxed_21 %}{% ui_field form.taxed_10_5 %}{% ui_field form.taxed_27 %}{% ui_field form.taxed_5 %}{% ui_field form.taxed_2_5 %}</div>
+        <div class="ui-formgrid">{% ui_field form.untaxed %}{% ui_field form.exempt %}</div>
+      </div>
+      <div id="blk_flat" {% if discriminates %}hidden{% endif %}>
+        <div class="ui-formgrid">{% ui_field form.undiscriminated %}</div>
+      </div>
+      <div class="ui-formgrid">{% ui_field form.global_discount help_text="Resta a los importes. Con IVA discriminado se reparte proporcional entre las alícuotas." %}</div>
+    </div>
+
+    <div id="sec_lines" {% if mode != "lines" %}hidden{% endif %}>
+      <div class="ui-formgrid">{% ui_field form.warehouse %}{% ui_field form.discount_mode %}</div>
+      <label class="ui-field" style="margin-top:.75rem"><span class="ui-label">Buscar producto</span><input type="search" id="product_q" name="q" placeholder="SKU, nombre o código de barras" class="ui-input" autocomplete="off"
+        hx-get="{% url 'purchasing:product_search' %}" hx-trigger="keyup changed delay:300ms" hx-target="#product_results"></label>
+      <div id="product_results" aria-live="polite"></div>
+      <p><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" id="add_free">Agregar línea con descripción libre</button></p>
+      <table class="ui-linegrid">
+        <caption class="sr-only">Productos de la compra</caption>
+        <thead><tr><th scope="col">Descripción</th><th scope="col">Cantidad</th><th scope="col">Costo s/IVA</th><th scope="col">Bonif. %</th><th scope="col">D1 %</th><th scope="col">D2 %</th><th scope="col">D3 %</th><th scope="col">IVA %</th><th scope="col"><span class="sr-only">Quitar</span></th></tr></thead>
+        <tbody id="lines">
+        {% for l in lines %}
+          <tr>
+            <td class="ui-linegrid__wide" data-label="Descripción"><input type="hidden" name="variant_id" value="{{ l.variant_id }}"><input type="hidden" name="order_line_id" value="{{ l.order_line_id }}"><input name="description" value="{{ l.description }}" maxlength="500" class="ui-input" aria-label="Descripción"></td>
+            <td data-label="Cantidad"><input name="quantity" value="{{ l.quantity }}" inputmode="decimal" class="ui-input" aria-label="Cantidad"></td>
+            <td data-label="Costo s/IVA"><input name="unit_cost" value="{{ l.unit_cost }}" inputmode="decimal" class="ui-input" aria-label="Costo sin IVA"></td>
+            <td data-label="Bonif. %"><input name="bonus" value="{{ l.bonus }}" inputmode="decimal" class="ui-input" aria-label="Bonificación %"></td>
+            <td data-label="D1 %"><input name="d1" value="{{ l.d1 }}" inputmode="decimal" class="ui-input" aria-label="Descuento 1 %"></td>
+            <td data-label="D2 %"><input name="d2" value="{{ l.d2 }}" inputmode="decimal" class="ui-input" aria-label="Descuento 2 %"></td>
+            <td data-label="D3 %"><input name="d3" value="{{ l.d3 }}" inputmode="decimal" class="ui-input" aria-label="Descuento 3 %"></td>
+            <td data-label="IVA %"><select name="vat" class="ui-input" aria-label="IVA %">{% for r in vat_rates %}<option value="{{ r }}" {% if r == l.vat %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+            <td><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-remove>Quitar</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p id="no_lines" class="ui-muted" {% if lines %}hidden{% endif %}>Todavía no agregaste productos.</p>
+      <p class="ui-help">Descuentos D1, D2 y D3: acumulables suman (10 + 5 + 2 = 17 %); en cascada se aplican uno tras otro (10, 5 y 2 dan 16,21 %). Si el comprobante no discrimina IVA (B, C, E), dejá el IVA de las líneas en 0.</p>
+    </div>
+  </section>
+
+  <section class="ui-panel ui-stack" aria-labelledby="h_imp"><h2 class="ui-panel__title" id="h_imp">IVA, percepciones e impuestos</h2>
+    <div class="ui-formgrid">{% ui_field form.vat_amount %}{% ui_field form.vat_perception %}{% ui_field form.rg5329 %}</div>
+    <div class="ui-formgrid">{% ui_field form.national_tax %}{% ui_field form.municipal_tax %}{% ui_field form.internal_tax %}{% ui_field form.other_tax %}</div>
+    <fieldset class="ui-field"><legend class="ui-label">Percepciones de IIBB por jurisdicción</legend>
+      <div id="iibb_rows">{% for r in iibb %}
+        <div class="ui-formgrid" style="margin-bottom:.5rem"><select name="iibb_jurisdiction" class="ui-input" aria-label="Jurisdicción"><option value="">Jurisdicción</option>{% for p in provinces %}<option value="{{ p }}" {% if p == r.jurisdiction %}selected{% endif %}>{{ p }}</option>{% endfor %}</select><input name="iibb_amount" value="{{ r.amount }}" inputmode="decimal" class="ui-input" aria-label="Importe de IIBB"><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-remove-iibb>Quitar</button></div>
+      {% endfor %}</div>
+      <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" id="add_iibb">Agregar jurisdicción</button>
+      <p class="ui-help">Una sola fila por jurisdicción y con importe mayor a 0.</p>
+    </fieldset>
+    {% if preview %}
+    <div class="ui-alert ui-alert--info" role="status">{% icon "info" %}<div>
+      <p class="ui-alert__title">Totales calculados</p>
+      <p>Importes: <strong>{{ preview.amounts_total|money }}</strong> · IVA propuesto: <strong>{{ preview.proposed_vat|money }}</strong> · Impuestos: <strong>{{ preview.taxes_total|money }}</strong> · Total: <strong>{{ preview.total|money }}</strong></p>
+    </div></div>
+    {% endif %}
+    <div><button class="ui-btn ui-btn--secondary" name="accion" value="calcular" formnovalidate>Calcular IVA y totales</button> <span class="ui-help">Propone el IVA (con el descuento global repartido proporcional) y suma todo. No guarda.</span></div>
+  </section>
+
+  <section class="ui-panel ui-stack" aria-labelledby="h_comp2"><h2 class="ui-panel__title" id="h_comp2">Datos complementarios</h2>
+    <div class="ui-formgrid">{% ui_field form.rubro %}{% ui_field form.category %}</div>
+    {% ui_field form.notes %}{% ui_field form.attachment %}
+  </section>
+
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary" name="accion" value="guardar">{% if purchase %}Guardar cambios{% else %}Guardar compra{% endif %}</button><a href="{% if purchase %}{% url 'purchasing:purchase_detail' purchase.pk %}{% else %}{% url 'purchasing:purchases' %}{% endif %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+
+<template id="line_tpl">
+  <tr>
+    <td class="ui-linegrid__wide" data-label="Descripción"><input type="hidden" name="variant_id"><input type="hidden" name="order_line_id"><input name="description" maxlength="500" class="ui-input" aria-label="Descripción"></td>
+    <td data-label="Cantidad"><input name="quantity" value="1" inputmode="decimal" class="ui-input" aria-label="Cantidad"></td>
+    <td data-label="Costo s/IVA"><input name="unit_cost" inputmode="decimal" class="ui-input" aria-label="Costo sin IVA"></td>
+    <td data-label="Bonif. %"><input name="bonus" value="0" inputmode="decimal" class="ui-input" aria-label="Bonificación %"></td>
+    <td data-label="D1 %"><input name="d1" value="0" inputmode="decimal" class="ui-input" aria-label="Descuento 1 %"></td>
+    <td data-label="D2 %"><input name="d2" value="0" inputmode="decimal" class="ui-input" aria-label="Descuento 2 %"></td>
+    <td data-label="D3 %"><input name="d3" value="0" inputmode="decimal" class="ui-input" aria-label="Descuento 3 %"></td>
+    <td data-label="IVA %"><select name="vat" class="ui-input" aria-label="IVA %">{% for r in vat_rates %}<option value="{{ r }}" {% if r == "21" %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+    <td><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-remove>Quitar</button></td>
+  </tr>
+</template>
+<template id="iibb_tpl">
+  <div class="ui-formgrid" style="margin-bottom:.5rem"><select name="iibb_jurisdiction" class="ui-input" aria-label="Jurisdicción"><option value="">Jurisdicción</option>{% for p in provinces %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select><input name="iibb_amount" inputmode="decimal" class="ui-input" aria-label="Importe de IIBB"><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-remove-iibb>Quitar</button></div>
+</template>
+{{ type_map|json_script:"type_map" }}
+{{ disc_map|json_script:"disc_map" }}
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const form = $("purchase_form");
+  const typeMap = JSON.parse($("type_map").textContent), discMap = JSON.parse($("disc_map").textContent);
+  const supplier = form.querySelector("[name=supplier]"), docType = form.querySelector("[name=doc_type]");
+  const currency = form.querySelector("[name=currency]"), rate = form.querySelector("[name=exchange_rate]");
+  function filterTypes() {
+    const allowed = typeMap[supplier.value];
+    let hidden = 0;
+    Array.from(docType.options).forEach((o) => {
+      if (!o.value) return;
+      const ok = !allowed || allowed.includes(o.value);
+      o.hidden = !ok; o.disabled = !ok; if (!ok && o.selected) docType.value = "";
+      if (!ok) hidden++;
+    });
+    $("type_help").textContent = allowed ? "Se ofrecen solo los tipos que corresponden a este proveedor según tu condición de IVA y la suya." : "Elegí el proveedor para ver los tipos que corresponden.";
+  }
+  function toggleDisc() {
+    const disc = !!discMap[docType.value];
+    $("blk_disc").hidden = !disc; $("blk_flat").hidden = disc;
+    if (docType.value && !disc) $("lines").querySelectorAll("[name=vat]").forEach((s) => { s.value = "0"; });
+  }
+  function toggleMode() {
+    const lines = form.querySelector("[name=mode]:checked").value === "lines";
+    $("sec_lines").hidden = !lines; $("sec_amounts").hidden = lines;
+  }
+  function toggleEmpty() { $("no_lines").hidden = $("lines").children.length > 0; }
+  function newRow() { const row = $("line_tpl").content.firstElementChild.cloneNode(true); $("lines").appendChild(row); toggleEmpty(); return row; }
+  window.addLine = function (btn) {
+    const row = newRow();
+    row.querySelector("[name=variant_id]").value = btn.dataset.id;
+    row.querySelector("[name=description]").value = btn.dataset.desc;
+    row.querySelector("[name=unit_cost]").value = (btn.dataset.cost || "").replace(".", ",");
+    $("product_results").innerHTML = ""; $("product_q").value = "";
+    row.querySelector("[name=quantity]").focus();
+  };
+  $("add_free").addEventListener("click", () => newRow().querySelector("[name=description]").focus());
+  $("lines").addEventListener("click", (e) => { if (e.target.matches("[data-remove]")) { e.target.closest("tr").remove(); toggleEmpty(); } });
+  $("add_iibb").addEventListener("click", () => $("iibb_rows").appendChild($("iibb_tpl").content.firstElementChild.cloneNode(true)));
+  $("iibb_rows").addEventListener("click", (e) => { if (e.target.matches("[data-remove-iibb]")) e.target.closest(".ui-formgrid").remove(); });
+  supplier.addEventListener("change", filterTypes); docType.addEventListener("change", toggleDisc);
+  form.querySelectorAll("[name=mode]").forEach((r) => r.addEventListener("change", toggleMode));
+  currency.addEventListener("change", () => { if (currency.value === "ARS") rate.value = "1"; });
+  filterTypes(); toggleDisc(); toggleMode(); toggleEmpty();
+})();
+</script>
+{% endif %}
+{% endblock %}

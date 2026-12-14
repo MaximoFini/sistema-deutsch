@@ -78,8 +78,24 @@
 - Permisos: `treasury.view_movement`, `add_movement`, `revert_movement`, `add_fundstransfer`, `manage_accounts`, `view_statementline`, `import_statement`, `reconcile_statement`. Solo el Administrador.
 - **Afuera**: cheques (la spec los marca condicionales: solo si Deutsch los usa), turnos y arqueo (RC-12) y punto de venta (RC-12).
 
+## 6d. Compras y proveedores (RC-09)
+
+- **App** `apps/purchasing`: `Supplier`, `PurchaseCategory`, `Purchase`, `PurchaseLine`, `PurchaseIibb`, `PurchaseOrder`, `PurchaseOrderLine`. El proveedor es un modelo propio (no un `Customer`). Padrón de ARCA: solo el botón que avisa que falta el certificado (igual que RC-03).
+- **Tipos de comprobante** según la condición de IVA de la empresa (RC-01) y del proveedor (doc 04 §5.1): proveedor monotributista o exento solo ofrece C y no discrimina IVA (§5.2; decisión del usuario: sin «Otro»). Las facturas B, C y E no discriminan IVA: se carga el total.
+- **Descuento global PROPORCIONAL** (decisión del usuario; **difiere de Contabilium**, que lo reparte en partes iguales): cada alícuota se reduce en proporción a su importe. Ejemplo obligatorio (test): gravado 21 % $100.000 + 10,5 % $50.000, descuento $10.000 → IVA propuesto $24.500,00; con percepción de IIBB $3.000 y de IVA $4.500 el total es $172.000. El IVA se puede corregir hasta ±$1 del cálculo.
+- **Descuentos D1, D2 y D3** por línea, acumulables (suman) o en cascada (10/5/2 → 17 % o 16,21 %).
+- **Stock**: `apps.inventory.services.receive_purchase` (sin importar modelos de compras). Respeta `DataSource`: con Contabilium dueño del stock la compra se guarda, no crea movimiento y la pantalla avisa. Anular crea el movimiento inverso; nunca se borra el original. Una NC con líneas resta stock.
+- **Costo**: el último costo sin IVA (con bonificación y descuentos) por el tipo de cambio de la compra va al historial de RC-03. Si el sistema es dueño del stock se usa `register_purchase_cost` (costo promedio ponderado); si no, `set_cost` con fuente «compra». Las NC no cambian el costo.
+- **Edición**: una compra con efectos (stock, costo o asiento) no se edita ni se borra: se anula o se duplica. Solo se corrigen vencimientos, rubro, categoría, observaciones y adjunto.
+- **Saldo del proveedor**: saldo inicial + facturas y ND − NC, en pesos. Solo lectura; los pagos son RC-10.
+- **Contabilidad**: usa la regla `purchase_invoice`. IVA 2,5 % y 5 % e impuestos sin cuenta propia van dentro del neto para que el asiento cierre (el contador lo valida). **No hay regla para notas de crédito de compra**: no se publican (pendiente). Con `ACCOUNTING_ENABLED` apagado no pasa nada; un fallo nunca impide guardar la compra (queda pendiente con aviso).
+- **Órdenes de compra**: número correlativo, estado derivado (Pendiente, Recibida parcial, Recibida, Cancelada), no mueven stock ni saldo; «Crear compra desde la orden» precarga lo pendiente; PDF y exporte. Falta confirmar con Deutsch que las use.
+- **Filtro por proveedor** en el aumento masivo de precios y costos (pendiente de RC-03): filtra las variantes que se le compraron al proveedor.
+- Permisos: `purchasing.*`, solo Administrador.
+- **Afuera**: pagos a proveedores y cuenta corriente con imputación (RC-10), retenciones (RC-17), despachos de aduana, importar facturas con IA, cheques y pago masivo.
+
 ## 7. Qué falta conectar
 
-- Ventas, compras y caja todavía **no publican eventos** a `post_event`.
-- `register_purchase_cost` espera a RC-09; la factura electrónica espera el certificado (RC-05).
-- Combos, filtro por proveedor en el aumento masivo y migración de los 14 rubros de Contabilium.
+- Las ventas y la caja todavía **no publican eventos** a `post_event`; las compras sí (`purchase_invoice`, sin notas de crédito).
+- La factura electrónica espera el certificado (RC-05).
+- Combos y migración de los 14 rubros de Contabilium.

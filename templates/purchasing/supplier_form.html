@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{% if supplier %}Editar proveedor{% else %}Nuevo proveedor{% endif %} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% if supplier %}{% url 'purchasing:supplier_detail' supplier.pk %}{% else %}{% url 'purchasing:suppliers' %}{% endif %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>{% if supplier %}Volver al proveedor{% else %}Volver a proveedores{% endif %}</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if supplier %}Editar {{ supplier }}{% else %}Nuevo proveedor{% endif %}</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width:48rem" novalidate>{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  <h2 class="ui-panel__title">Datos fiscales</h2>
+  <div class="ui-formgrid ui-formgrid--wide">{% ui_field form.legal_name %}{% ui_field form.trade_name %}</div>
+  <div class="ui-formgrid">{% ui_field form.vat_condition %}{% ui_field form.personeria %}{% ui_field form.tax_id_type %}{% ui_field form.tax_id %}</div>
+  <div><button name="consultar_arca" value="1" class="ui-btn ui-btn--ghost" formnovalidate>Consultar ARCA</button>
+  <span class="ui-help">Completa razón social, condición de IVA y domicilio con el CUIT. Hoy avisa que falta el certificado de ARCA: se carga a mano.</span></div>
+  <h2 class="ui-panel__title">Domicilio</h2>
+  <div class="ui-formgrid">{% ui_field form.street %}{% ui_field form.city %}{% ui_field form.province %}{% ui_field form.postal_code %}</div>
+  <h2 class="ui-panel__title">Contacto y comercial</h2>
+  <div class="ui-formgrid">{% ui_field form.email %}{% ui_field form.phone %}{% ui_field form.internal_code %}{% ui_field form.due_days %}</div>
+  <div class="ui-formgrid">{% ui_field form.tags_text %}{% ui_field form.opening_balance help_text="Lo que Deutsch le debe al arrancar. Negativo si el proveedor nos debe." %}</div>
+  {% ui_field form.notes %}
+  <div class="ui-field"><label class="ui-check-row">{{ form.is_active }} <span>{{ form.is_active.label }}</span></label></div>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">{% if supplier %}Guardar cambios{% else %}Crear proveedor{% endif %}</button><a href="{% if supplier %}{% url 'purchasing:supplier_detail' supplier.pk %}{% else %}{% url 'purchasing:suppliers' %}{% endif %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+{% endblock %}

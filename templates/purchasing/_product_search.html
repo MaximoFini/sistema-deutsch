@@ -1,0 +1,6 @@
+{% for v, desc, cost in rows %}
+<button type="button" onclick="addLine(this)" data-id="{{ v.pk }}" data-desc="{{ desc }}" data-cost="{{ cost|default_if_none:''|stringformat:'s' }}" class="ui-btn ui-btn--ghost ui-btn--sm" style="display:flex;width:100%;justify-content:space-between;text-align:left">
+  <span><span class="ui-mono">{{ v.sku }}</span> · {{ desc }}</span>
+  <span class="ui-muted">{% if cost is not None %}último costo ${{ cost|floatformat:"2g" }}{% else %}sin costo cargado{% endif %}</span>
+</button>
+{% empty %}<p class="ui-help">Escribí al menos 2 caracteres. Sin resultados por ahora.</p>{% endfor %}

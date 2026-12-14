@@ -18,7 +18,7 @@ El detalle de cada ticket (alcance y criterios) está en `docs/contabilium/` sec
 
 - [ ] **RC-05 · Facturación electrónica con ARCA** (DDEV-103) — necesita certificado
 - [x] **RC-04 · Presupuestos y remitos** (DDEV-102) — falta remito desde transferencias y factura al convertir (RC-05)
-- [ ] **RC-09 · Compras, proveedores y órdenes de compra** (DDEV-107)
+- [x] **RC-09 · Compras, proveedores y órdenes de compra** (DDEV-107) — falta la regla contable de notas de crédito de compra, que Deutsch confirme las órdenes de compra y los pagos (RC-10)
 
 ## Ola 3
 
