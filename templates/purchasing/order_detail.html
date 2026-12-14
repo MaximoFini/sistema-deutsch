@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}OC {{ order.number|stringformat:"06d" }} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'purchasing:orders' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a órdenes de compra</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Orden de compra {{ order.number|stringformat:"06d" }} {% chip label tone.0 tone.1 %}</h1>
+  <div class="ui-pagehead__actions">
+    {% if can_receive %}<a class="ui-btn ui-btn--primary" href="{% url 'purchasing:purchase_create' %}?oc={{ order.pk }}">Crear compra desde la orden</a>{% endif %}
+    <a class="ui-btn ui-btn--secondary" href="{% url 'purchasing:order_pdf' order.pk %}" target="_blank" rel="noopener">Ver PDF</a>
+    <a class="ui-btn ui-btn--secondary" href="{% url 'purchasing:order_export' order.pk %}">Exportar detalle</a>
+    {% if can_edit %}<a class="ui-btn ui-btn--secondary" href="{% url 'purchasing:order_edit' order.pk %}">Editar</a>{% endif %}
+  </div></div>
+<div class="ui-panel" style="margin-bottom:1rem"><dl class="ui-dl">
+  <dt>Proveedor</dt><dd><a class="ui-link" href="{% url 'purchasing:supplier_detail' order.supplier.pk %}">{{ order.supplier }}</a></dd>
+  <dt>Área</dt><dd>{{ order.area }}{% if order.requester %} · {{ order.requester }}{% endif %}</dd>
+  <dt>Fecha</dt><dd>{{ order.date|date:"d/m/Y" }}{% if order.delivery_date %} · entrega {{ order.delivery_date|date:"d/m/Y" }}{% endif %}</dd>
+  <dt>Moneda</dt><dd>{{ order.currency }}{% if order.currency != "ARS" %} · TC {{ order.exchange_rate|floatformat:"-4" }}{% endif %}</dd>
+  {% if order.notes %}<dt>Observaciones</dt><dd>{{ order.notes|linebreaksbr }}</dd>{% endif %}
+</dl></div>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Líneas de la orden con lo recibido y lo pendiente</caption>
+  <thead><tr><th scope="col">Código</th><th scope="col">Descripción</th><th scope="col" class="ui-num">Pedido</th><th scope="col" class="ui-num">Recibido</th><th scope="col" class="ui-num">Pendiente</th><th scope="col" class="ui-num">Costo s/IVA</th><th scope="col" class="ui-num">IVA</th><th scope="col" class="ui-num">Subtotal</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.line.variant.sku|default:"—" }}</td><td>{{ r.line.description }}</td><td class="ui-num">{{ r.line.quantity|floatformat:"-3" }}</td><td class="ui-num">{{ r.received|floatformat:"-3" }}</td><td class="ui-num">{{ r.pending|floatformat:"-3" }}</td><td class="ui-num">{{ r.line.unit_cost|money }}</td><td class="ui-num">{{ r.line.vat_rate|floatformat:"-2" }} %</td><td class="ui-num">{{ r.line.net|money }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td colspan="7" class="ui-num">Neto</td><td class="ui-num">{{ totals.net|money }}</td></tr><tr><td colspan="7" class="ui-num">IVA</td><td class="ui-num">{{ totals.vat|money }}</td></tr><tr><td colspan="7" class="ui-num"><strong>Total ({{ order.currency }})</strong></td><td class="ui-num"><strong>{{ totals.total|money }}</strong></td></tr></tfoot>
+</table></div>
+{% if purchases %}<h2>Compras de esta orden</h2><ul>{% for p in purchases %}<li><a class="ui-link" href="{% url 'purchasing:purchase_detail' p.pk %}">{{ p }}</a> · {{ p.accounting_date|date:"d/m/Y" }}{% if p.is_voided %} (anulada){% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if can_cancel %}
+<form method="post" action="{% url 'purchasing:order_cancel' order.pk %}" style="margin-top:1.5rem">{% csrf_token %}
+  <p class="ui-help">Cancelar deja la orden como «Cancelada». No toca stock ni cuenta corriente, y no se puede deshacer.</p>
+  <button class="ui-btn ui-btn--danger">Cancelar la orden</button>
+</form>
+{% endif %}
+{% endblock %}

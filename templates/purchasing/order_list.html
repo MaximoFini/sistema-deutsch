@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Órdenes de compra · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Órdenes de compra</h1>
+  <div class="ui-pagehead__actions">{% if can_add %}<a href="{% url 'purchasing:order_create' %}" class="ui-btn ui-btn--primary">Nueva orden</a>{% endif %}</div></div>
+{% include "ui/components/help.html" with text="Una orden de compra es el pedido que le hacés al proveedor. No mueve stock ni cuenta corriente: el stock entra cuando cargás la compra. El estado se calcula solo según lo que ya recibiste." %}
+<form method="get" class="ui-filterbar" aria-label="Filtrar las órdenes">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Buscar</span><input type="search" name="q" value="{{ f.q }}" placeholder="Número, proveedor o área" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Proveedor</span><select name="proveedor" class="ui-input"><option value="">Todos</option>{% for s in suppliers %}<option value="{{ s.pk }}" {% if f.proveedor == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Estado</span><select name="estado" class="ui-input"><option value="">Todos</option>{% for code, label in status_choices %}<option value="{{ code }}" {% if f.estado == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="ui-filterbar__more">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Desde</span><input type="date" name="desde" value="{{ f.desde }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Hasta</span><input type="date" name="hasta" value="{{ f.hasta }}" class="ui-input"></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button> <a href="{% url 'purchasing:orders' %}" class="ui-link">Limpiar</a></div>
+  </div>
+</form>
+{% if rows %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Órdenes de compra</caption>
+  <thead><tr><th scope="col">Número</th><th scope="col">Fecha</th><th scope="col">Proveedor</th><th scope="col">Área</th><th scope="col">Entrega</th><th scope="col">Estado</th><th scope="col" class="ui-num">Total</th></tr></thead>
+  <tbody>{% for o, state, total in rows %}<tr>
+    <td class="ui-nowrap"><a class="ui-link" href="{% url 'purchasing:order_detail' o.pk %}">{{ o.number|stringformat:"06d" }}</a></td>
+    <td class="ui-nowrap">{{ o.date|date:"d/m/Y" }}</td><td>{{ o.supplier }}</td><td>{{ o.area }}</td><td class="ui-nowrap">{{ o.delivery_date|date:"d/m/Y"|default:"—" }}</td>
+    <td>{% if state == "pending" %}{% chip "Pendiente" "warning" "clock" %}{% elif state == "partial" %}{% chip "Recibida parcial" "info" "package-check" %}{% elif state == "received" %}{% chip "Recibida" "success" "check" %}{% else %}{% chip "Cancelada" "neutral" "x" %}{% endif %}</td>
+    <td class="ui-num">{{ total|money }}{% if o.currency != "ARS" %}<span class="ui-subline"> {{ o.currency }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% elif filtered %}{% include "ui/components/empty.html" with icon="search" title="No hay órdenes con esos filtros" text="Probá con otro proveedor o sacá algún filtro." %}
+{% else %}{% url 'purchasing:order_create' as create_url %}
+{% if can_add %}{% include "ui/components/empty.html" with icon="list" title="Todavía no hay órdenes de compra" text="Son opcionales: sirven para pedirle mercadería a un proveedor y controlar lo que falta recibir." action_href=create_url action_label="Nueva orden" %}{% else %}{% include "ui/components/empty.html" with icon="list" title="Todavía no hay órdenes de compra" %}{% endif %}{% endif %}
+{% endblock %}

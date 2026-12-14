@@ -108,3 +108,28 @@ erDiagram
 ```
 
 Saldo de una cuenta = saldo inicial + ingresos − egresos (los contramovimientos cuentan como cualquier otro).
+
+## Compras (RC-09)
+
+Fuente: `apps/purchasing`. Los proveedores **no se mezclan con `Customer`**. El stock no se escribe desde acá: la compra llama a `apps.inventory.services.receive_purchase`, que solo actúa si el sistema es dueño del stock. Los costos van al historial `VariantCost` de RC-03.
+
+```mermaid
+erDiagram
+    Supplier ||--o{ Purchase : "comprobantes"
+    Supplier ||--o{ PurchaseOrder : "órdenes"
+    PurchaseCategory |o--o{ Purchase : "categoría"
+    Purchase ||--o{ PurchaseLine : "líneas (opcionales)"
+    Purchase ||--o{ PurchaseIibb : "percepciones por jurisdicción"
+    PurchaseOrder |o--o{ Purchase : "compras de la orden"
+    PurchaseOrder ||--o{ PurchaseOrderLine : "líneas"
+    PurchaseOrderLine |o--o{ PurchaseLine : "lo recibido"
+    Variant |o--o{ PurchaseLine : "variante"
+    Warehouse |o--o{ Purchase : "depósito"
+    PurchaseLine ||--o{ StockMovement : "kind purchase (referencia genérica)"
+    Variant ||--o{ VariantCost : "una fila por compra"
+    Supplier { string tax_id "único si no está vacío"  decimal opening_balance  string vat_condition }
+    Purchase { string doc_type "FCA NCA NDA FCB ... OTR"  string number "hasta 13"  decimal exchange_rate "mayor a 0"  decimal total  string status "active o voided"  bool effects_applied }
+    PurchaseOrder { int number "correlativo"  datetime cancelled_at "estado derivado, no guardado" }
+```
+
+Restricciones: `(supplier, doc_type, number)` único; `exchange_rate > 0`; `(purchase, jurisdiction)` único con importe > 0. Saldo del proveedor = saldo inicial + facturas y ND − NC (× tipo de cambio), solo comprobantes vigentes.

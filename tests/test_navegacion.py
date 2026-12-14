@@ -113,6 +113,11 @@ NOT_IN_NAV = {
     "treasury:transfer_create",  # se llega desde Transferencias entre cuentas
     "treasury:transfer_revert",
     "treasury:statement_import",  # se llega desde Extractos bancarios
+    "purchasing:supplier_create",  # se llega desde Proveedores
+    "purchasing:supplier_import",
+    "purchasing:purchase_create",  # se llega desde Compras
+    "purchasing:product_search",
+    "purchasing:order_create",  # se llega desde Órdenes de compra
     "customers:create",  # se llega desde Ficha de clientes
     "customers:edit",
     "accounting:account_create",  # se llega desde Plan de cuentas
@@ -239,7 +244,7 @@ def test_grupos_de_la_barra_lateral_por_rol(users_by_role):
     groups = {r: [g.group.key for g in Navigation(u, "/").groups] for r, u in users_by_role.items()}
     assert groups[DEPOSITO] == ["hoy", "pedidos", "preparacion", "catalogo"]
     assert groups[VENDEDOR] == ["hoy", "pedidos", "ml", "catalogo", "mayoristas"]
-    assert groups[ADMIN][-1] == "sistema" and len(groups[ADMIN]) == 10
+    assert groups[ADMIN][-1] == "sistema" and len(groups[ADMIN]) == 11
     assert "sistema" not in groups[VENTAS]
     # «Avisos» vive en la campana, no en la barra lateral.
     admin_items = [i.key for g in Navigation(users_by_role[ADMIN], "/").groups for i in g.items]

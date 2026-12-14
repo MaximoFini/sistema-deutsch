@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ supplier }} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% url 'purchasing:suppliers' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a proveedores</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{{ supplier.legal_name }} {% if supplier.is_active %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Inactivo" "neutral" "pause" %}{% endif %}</h1>
+  <div class="ui-pagehead__actions">
+    {% if can_buy and supplier.is_active %}<a href="{% url 'purchasing:purchase_create' %}?proveedor={{ supplier.pk }}" class="ui-btn ui-btn--primary">Cargar compra</a>{% endif %}
+    {% if can_edit %}<a href="{% url 'purchasing:supplier_edit' supplier.pk %}" class="ui-btn ui-btn--secondary">Editar</a>{% endif %}
+  </div></div>
+<ul class="ui-kpis">
+  <li class="ui-kpi"><span class="ui-kpi__label">Saldo (lo que le debemos)</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ balance.balance|money }}</span></li>
+  <li class="ui-kpi"><span class="ui-kpi__label">Saldo inicial</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ balance.opening|money }}</span></li>
+  <li class="ui-kpi"><span class="ui-kpi__label">Haber (compras y notas de débito)</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ balance.haber|money }}</span></li>
+  <li class="ui-kpi"><span class="ui-kpi__label">Debe (notas de crédito)</span><span class="ui-kpi__value ui-num" style="text-align:left">{{ balance.debe|money }}</span></li>
+</ul>
+<div class="ui-panel" style="margin:1rem 0">
+  <dl class="ui-dl">
+    <dt>Documento</dt><dd>{{ supplier.tax_id_type }} {{ supplier.tax_id }}</dd>
+    <dt>Condición de IVA</dt><dd>{{ supplier.get_vat_condition_display }}</dd>
+    {% if supplier.trade_name %}<dt>Nombre de fantasía</dt><dd>{{ supplier.trade_name }}</dd>{% endif %}
+    {% if supplier.internal_code %}<dt>Código</dt><dd>{{ supplier.internal_code }}</dd>{% endif %}
+    <dt>Domicilio</dt><dd>{{ supplier.street|default:"—" }}{% if supplier.city %}, {{ supplier.city }}{% endif %}{% if supplier.province %} · {{ supplier.province }}{% endif %}</dd>
+    <dt>Contacto</dt><dd>{{ supplier.email|default:"—" }}{% if supplier.phone %} · {{ supplier.phone }}{% endif %}</dd>
+    <dt>Plazo de pago</dt><dd>{% if supplier.due_days %}{{ supplier.due_days }} días{% else %}—{% endif %}</dd>
+    {% if supplier.tags %}<dt>Etiquetas</dt><dd>{{ supplier.tags|join:", " }}</dd>{% endif %}
+    {% if supplier.notes %}<dt>Notas</dt><dd>{{ supplier.notes|linebreaksbr }}</dd>{% endif %}
+  </dl>
+</div>
+<h2>Cuenta corriente</h2>
+{% include "ui/components/help.html" with text="Por ahora es solo el saldo: saldo inicial + compras y notas de débito − notas de crédito, en pesos (con el tipo de cambio de cada compra). Los pagos se suman cuando esté el módulo de pagos." %}
+{% if statement %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Movimientos de la cuenta corriente del proveedor, del más nuevo al más viejo</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col" class="ui-num">Debe</th><th scope="col" class="ui-num">Haber</th><th scope="col" class="ui-num">Saldo</th></tr></thead>
+  <tbody>{% for r in statement %}<tr><td class="ui-nowrap">{{ r.date|date:"d/m/Y" }}</td><td><a class="ui-link" href="{% url 'purchasing:purchase_detail' r.purchase.pk %}">{{ r.purchase.short_label }} {{ r.purchase.number }}</a></td><td class="ui-num">{% if r.debe %}{{ r.debe|money }}{% endif %}</td><td class="ui-num">{% if r.haber %}{{ r.haber|money }}{% endif %}</td><td class="ui-num">{{ r.balance|money }}</td></tr>{% endfor %}
+  {% if balance.opening %}<tr><td colspan="4"><strong>Saldo inicial</strong></td><td class="ui-num">{{ balance.opening|money }}</td></tr>{% endif %}</tbody>
+</table></div>
+{% else %}<p class="ui-muted">Todavía no hay comprobantes de este proveedor.</p>{% endif %}
+{% if can_delete %}
+<form method="post" action="{% url 'purchasing:supplier_delete' supplier.pk %}" style="margin-top:1.5rem">{% csrf_token %}
+  <p class="ui-help">Este proveedor no tiene compras ni órdenes: se puede borrar. No se puede deshacer.</p>
+  <button class="ui-btn ui-btn--danger">Borrar proveedor</button>
+</form>
+{% endif %}
+{% endblock %}

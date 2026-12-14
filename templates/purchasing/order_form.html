@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{% if order %}Editar orden de compra{% else %}Nueva orden de compra{% endif %} · Deutsch{% endblock %}
+{% block content %}
+<a href="{% if order %}{% url 'purchasing:order_detail' order.pk %}{% else %}{% url 'purchasing:orders' %}{% endif %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if order %}Editar OC {{ order.number|stringformat:"06d" }}{% else %}Nueva orden de compra{% endif %}</h1></div>
+{% if errors %}<div class="ui-alert ui-alert--danger" role="alert" tabindex="-1" data-error-summary>{% icon "alert-triangle" %}<div><p class="ui-alert__title">No se pudo guardar la orden. Corregí lo siguiente:</p><ul class="ui-error-list">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>{% endif %}
+<form method="post" class="ui-stack" style="max-width:62rem" novalidate id="order_form">{% csrf_token %}
+  <section class="ui-panel ui-stack" aria-labelledby="h_o1"><h2 class="ui-panel__title" id="h_o1">Pedido</h2>
+    <div class="ui-formgrid ui-formgrid--wide">
+      <div class="ui-field"><label class="ui-label" for="o_supplier">Proveedor <span class="ui-required" aria-hidden="true">*</span></label><select name="supplier" id="o_supplier" class="ui-input"><option value="">Elegí el proveedor</option>{% for s in suppliers %}<option value="{{ s.pk }}" {% if data.supplier|stringformat:"s" == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="ui-field"><label class="ui-label" for="o_area">Área <span class="ui-required" aria-hidden="true">*</span></label><input name="area" id="o_area" maxlength="50" value="{{ data.area }}" class="ui-input"></div>
+      <div class="ui-field"><label class="ui-label" for="o_req">Solicitante</label><input name="requester" id="o_req" maxlength="128" value="{{ data.requester }}" class="ui-input"></div>
+    </div>
+    <div class="ui-formgrid">
+      <div class="ui-field"><label class="ui-label" for="o_date">Fecha <span class="ui-required" aria-hidden="true">*</span></label><input type="date" name="date" id="o_date" value="{{ data.date }}" class="ui-input"></div>
+      <div class="ui-field"><label class="ui-label" for="o_del">Fecha de entrega</label><input type="date" name="delivery_date" id="o_del" value="{{ data.delivery_date }}" class="ui-input"></div>
+      <div class="ui-field"><label class="ui-label" for="o_cur">Moneda</label><select name="currency" id="o_cur" class="ui-input"><option value="ARS" {% if data.currency == "ARS" %}selected{% endif %}>Peso argentino</option><option value="USD" {% if data.currency == "USD" %}selected{% endif %}>Dólar</option></select></div>
+      <div class="ui-field"><label class="ui-label" for="o_rate">Tipo de cambio</label><input name="exchange_rate" id="o_rate" value="{{ data.exchange_rate }}" inputmode="decimal" class="ui-input"></div>
+    </div>
+  </section>
+  <section class="ui-panel ui-stack" aria-labelledby="h_o2"><h2 class="ui-panel__title" id="h_o2">Líneas</h2>
+    <label class="ui-field"><span class="ui-label">Buscar producto</span><input type="search" id="product_q" name="q" placeholder="SKU, nombre o código de barras" class="ui-input" autocomplete="off" hx-get="{% url 'purchasing:product_search' %}" hx-trigger="keyup changed delay:300ms" hx-target="#product_results"></label>
+    <div id="product_results" aria-live="polite"></div>
+    <p><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" id="add_free">Agregar línea con descripción libre</button></p>
+    <table class="ui-linegrid">
+      <caption class="sr-only">Líneas de la orden</caption>
+      <thead><tr><th scope="col">Descripción</th><th scope="col">Cantidad</th><th scope="col">Costo s/IVA</th><th scope="col">Bonif. %</th><th scope="col">IVA %</th><th scope="col"><span class="sr-only">Quitar</span></th></tr></thead>
+      <tbody id="lines">{% for l in lines %}
+        <tr>
+          <td class="ui-linegrid__wide" data-label="Descripción"><input type="hidden" name="variant_id" value="{{ l.variant_id }}"><input name="description" value="{{ l.description }}" maxlength="500" class="ui-input" aria-label="Descripción"></td>
+          <td data-label="Cantidad"><input name="quantity" value="{{ l.quantity }}" inputmode="decimal" class="ui-input" aria-label="Cantidad"></td>
+          <td data-label="Costo s/IVA"><input name="unit_cost" value="{{ l.unit_cost }}" inputmode="decimal" class="ui-input" aria-label="Costo sin IVA"></td>
+          <td data-label="Bonif. %"><input name="bonus" value="{{ l.bonus }}" inputmode="decimal" class="ui-input" aria-label="Bonificación %"></td>
+          <td data-label="IVA %"><select name="vat" class="ui-input" aria-label="IVA %">{% for r in vat_rates %}<option value="{{ r }}" {% if r == l.vat %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+          <td><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-remove>Quitar</button></td>
+        </tr>{% endfor %}</tbody>
+    </table>
+    <p id="no_lines" class="ui-muted" {% if lines %}hidden{% endif %}>Todavía no agregaste líneas.</p>
+  </section>
+  <section class="ui-panel ui-stack"><label class="ui-field"><span class="ui-label">Observaciones</span><textarea name="notes" rows="3" class="ui-textarea">{{ data.notes }}</textarea></label></section>
+  <div class="ui-pagehead__actions"><button class="ui-btn ui-btn--primary">{% if order %}Guardar cambios{% else %}Crear orden{% endif %}</button><a href="{% if order %}{% url 'purchasing:order_detail' order.pk %}{% else %}{% url 'purchasing:orders' %}{% endif %}" class="ui-btn ui-btn--ghost">Cancelar</a></div>
+</form>
+<template id="line_tpl"><tr>
+  <td class="ui-linegrid__wide" data-label="Descripción"><input type="hidden" name="variant_id"><input name="description" maxlength="500" class="ui-input" aria-label="Descripción"></td>
+  <td data-label="Cantidad"><input name="quantity" value="1" inputmode="decimal" class="ui-input" aria-label="Cantidad"></td>
+  <td data-label="Costo s/IVA"><input name="unit_cost" inputmode="decimal" class="ui-input" aria-label="Costo sin IVA"></td>
+  <td data-label="Bonif. %"><input name="bonus" value="0" inputmode="decimal" class="ui-input" aria-label="Bonificación %"></td>
+  <td data-label="IVA %"><select name="vat" class="ui-input" aria-label="IVA %">{% for r in vat_rates %}<option value="{{ r }}" {% if r == "21" %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+  <td><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-remove>Quitar</button></td>
+</tr></template>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  function toggleEmpty() { $("no_lines").hidden = $("lines").children.length > 0; }
+  function newRow() { const r = $("line_tpl").content.firstElementChild.cloneNode(true); $("lines").appendChild(r); toggleEmpty(); return r; }
+  window.addLine = function (btn) {
+    const row = newRow();
+    row.querySelector("[name=variant_id]").value = btn.dataset.id;
+    row.querySelector("[name=description]").value = btn.dataset.desc;
+    row.querySelector("[name=unit_cost]").value = (btn.dataset.cost || "").replace(".", ",");
+    $("product_results").innerHTML = ""; $("product_q").value = ""; row.querySelector("[name=quantity]").focus();
+  };
+  $("add_free").addEventListener("click", () => newRow().querySelector("[name=description]").focus());
+  $("lines").addEventListener("click", (e) => { if (e.target.matches("[data-remove]")) { e.target.closest("tr").remove(); toggleEmpty(); } });
+  $("o_cur").addEventListener("change", () => { if ($("o_cur").value === "ARS") $("o_rate").value = "1"; });
+})();
+</script>
+{% endblock %}

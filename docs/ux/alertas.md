@@ -48,3 +48,5 @@ Reglas: el **rojo** es solo para lo crítico y lo vencido; los **contadores de t
 | wholesale.data_change_requested | Informativo | Administrador | Revisar cuando haya tiempo. |
 
 **Cambios respecto de antes** (para que Deutsch los apruebe): «Pregunta sin responder hace mucho» pasa de Atención a **Crítico** (decisión del 2026-11-21: preguntas sin responder en ML son críticas); «Comprobante subido» y «Nuevo registro mayorista» pasan de Informativo a **Atención**, porque piden una acción. **«Pago rechazado»** figura como crítico en la propuesta pero hoy no hay un tipo de aviso para eso: queda pendiente definir de qué canal sale.
+
+**Compras (RC-09):** no crea avisos propios. Si el asiento de una compra no se puede publicar (falta una cuenta contable), la compra se guarda igual y se reutiliza `accounting.entry_pending`; la pantalla de la compra lo avisa con un mensaje.

@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 from django import forms
 
 from apps.catalog.models import Rubro
+from apps.purchasing.models import Supplier
 
 from .models import PriceList
 
@@ -71,6 +72,13 @@ class MassUpdateForm(forms.Form):
     rubro = forms.ModelChoiceField(Rubro.objects.all(), required=False, label="Rubro", empty_label="Todos")
     sku = forms.CharField(label="SKU contiene", required=False)
     name = forms.CharField(label="Nombre contiene", required=False)
+    supplier = forms.ModelChoiceField(
+        Supplier.objects.filter(is_active=True),
+        required=False,
+        label="Proveedor",
+        empty_label="Todos",
+        help_text="Solo los productos que le compraste a ese proveedor (según las compras cargadas).",
+    )
 
     def clean(self):
         data = super().clean()
@@ -80,9 +88,9 @@ class MassUpdateForm(forms.Form):
                 self.add_error("price_list", "Elegí la lista.")
             elif plist.is_automatic:
                 self.add_error("price_list", "Una lista automática no se edita: se recalcula sola.")
-        if not any([data.get("rubro"), data.get("sku"), data.get("name")]):
+        if not any([data.get("rubro"), data.get("sku"), data.get("name"), data.get("supplier")]):
             raise forms.ValidationError(
-                "Poné al menos un filtro (rubro, SKU o nombre) para no tocar todo el catálogo."
+                "Poné al menos un filtro (rubro, SKU, nombre o proveedor) para no tocar todo el catálogo."
             )
         return data
 
@@ -97,4 +105,8 @@ class MassUpdateForm(forms.Form):
             qs = qs.filter(sku__icontains=d["sku"].strip())
         if d.get("name"):
             qs = qs.filter(product__name__icontains=d["name"].strip())
+        if d.get("supplier"):
+            from apps.purchasing.services import variant_ids_bought_from
+
+            qs = qs.filter(pk__in=variant_ids_bought_from(d["supplier"]))  # RC-09
         return qs

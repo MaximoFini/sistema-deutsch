@@ -42,11 +42,18 @@ Regla de escritura: «Deutsch» (no DEUTSCH ni deutsch). Voseo rioplatense, dire
 | Medio de cobro | Qué cuenta recibe cada forma de cobro (efectivo, transferencia, Mercado Pago). Al confirmar un cobro en esos medios, el ingreso se carga solo. | Medios de cobro |
 | Extracto | Lista de movimientos que baja del banco (CSV). Se importa para compararla con lo que cargó el sistema. | Extractos bancarios |
 | Conciliar | Marcar que un movimiento del sistema es el mismo que una línea del extracto del banco. | Conciliación bancaria |
+| Proveedor | A quién le comprás. Tiene sus propios datos (CUIT, condición de IVA, plazo de pago) y **no se mezcla con los clientes**. Su saldo sale de los comprobantes de compra y del saldo inicial. | Proveedores |
+| Comprobante de compra | La factura, nota de crédito o nota de débito que te da un proveedor. Los tipos que se ofrecen (A, B, C, E u Otro) dependen de tu condición de IVA y de la del proveedor. Una compra con efectos no se edita: se anula. | Compras |
+| Compra con productos | Comprobante cargado con líneas de productos: suma stock (si el sistema maneja el stock) y actualiza el costo. | Compras |
+| Descuento global proporcional | Descuento del comprobante que se reparte **proporcional** entre las alícuotas de IVA (ej.: gravado 21 % $100.000 + 10,5 % $50.000 con descuento $10.000 da IVA $24.500). **Difiere de Contabilium**, que lo reparte en partes iguales. Decisión del dueño del sistema. | Compras |
+| Acumulable y cascada | Dos formas de sumar los descuentos D1, D2 y D3 de una línea: acumulable los suma (10 + 5 + 2 = 17 %); en cascada los aplica uno tras otro (16,21 %). | Compras |
+| Saldo del proveedor | Lo que le debés: saldo inicial + facturas y notas de débito − notas de crédito, en pesos al tipo de cambio de cada compra. Los pagos se cargan con RC-10. | Proveedores |
+| Orden de compra | Pedido a un proveedor. No mueve stock ni saldo. Estados: Pendiente, Recibida parcial, Recibida y Cancelada (se calculan según lo recibido). | Órdenes de compra |
 
 ## Etiquetas de la barra lateral (deben coincidir con `navigation.py`)
 
-Hoy · Pedidos · Preparación y envío · Mercado Libre · Catálogo y stock · Mayoristas · Contabilidad · Tesorería · Reportes · Sistema.
-Ítems: Inicio, Pedidos, Devoluciones, Presupuestos, Remitos, Preparar, Tandas de picking, Despacho, Preguntas, Mensajes, Reclamos, Salud de publicaciones, Catálogo, Depósitos, Ajustes de stock, Transferencias de stock, Productos sin vincular, Stock y precios por canal, Calidad de datos, Rubros, Costos y rentabilidad, Listas de precios, Aumento masivo, Ficha de clientes, Clientes, Invitaciones y solicitudes, Tienda (configuración), Reportes, Integraciones, Usuarios y permisos, Auditoría, Expresos (transportes), Datos de la empresa, Libro diario, Plan de cuentas, Asientos pendientes, Centros de costo, Fechas de cierre, Cajas y bancos, Movimientos de caja y banco, Transferencias entre cuentas, Saldos de liquidez, Extractos bancarios, Conciliación bancaria, Medios de cobro, Conceptos de tesorería, Métricas de uso, Sistema de diseño.
+Hoy · Pedidos · Preparación y envío · Mercado Libre · Catálogo y stock · Mayoristas · Contabilidad · Tesorería · Compras · Reportes · Sistema.
+Ítems: Inicio, Pedidos, Devoluciones, Presupuestos, Remitos, Preparar, Tandas de picking, Despacho, Preguntas, Mensajes, Reclamos, Salud de publicaciones, Catálogo, Depósitos, Ajustes de stock, Transferencias de stock, Productos sin vincular, Stock y precios por canal, Calidad de datos, Rubros, Costos y rentabilidad, Listas de precios, Aumento masivo, Ficha de clientes, Clientes, Invitaciones y solicitudes, Tienda (configuración), Reportes, Integraciones, Usuarios y permisos, Auditoría, Expresos (transportes), Datos de la empresa, Libro diario, Plan de cuentas, Asientos pendientes, Centros de costo, Fechas de cierre, Cajas y bancos, Movimientos de caja y banco, Transferencias entre cuentas, Saldos de liquidez, Extractos bancarios, Conciliación bancaria, Medios de cobro, Conceptos de tesorería, Proveedores, Compras, Órdenes de compra, Historial de compras, Categorías de compra, Métricas de uso, Sistema de diseño.
 
 ## Pendiente de Deutsch
 

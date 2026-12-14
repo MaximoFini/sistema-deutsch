@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Historial de compras · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Historial de compras</h1>
+  <div class="ui-pagehead__actions"><a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--secondary">Exportar a Excel (CSV)</a></div></div>
+{% include "ui/components/help.html" with text="Cada fila es un producto comprado, con el costo sin IVA de ese momento: sirve para ver cómo evolucionó lo que pagás por cada producto. Las compras anuladas no aparecen." %}
+{% if not stock_here %}{% include "ui/components/alert.html" with tone="info" title="El stock lo maneja Contabilium" text="Las compras con productos actualizan el costo pero todavía no suman stock." %}{% endif %}
+<form method="get" class="ui-filterbar" aria-label="Filtrar el historial">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Producto</span><input type="search" name="q" value="{{ f.q }}" placeholder="SKU o nombre" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Proveedor</span><select name="proveedor" class="ui-input"><option value="">Todos</option>{% for s in suppliers %}<option value="{{ s.pk }}" {% if f.proveedor == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="ui-filterbar__more">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Desde</span><input type="date" name="desde" value="{{ f.desde }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Hasta</span><input type="date" name="hasta" value="{{ f.hasta }}" class="ui-input"></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button> <a href="{% url 'purchasing:history' %}" class="ui-link">Limpiar</a></div>
+  </div>
+</form>
+{% if items %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Productos comprados, del más nuevo al más viejo</caption>
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col">Proveedor</th><th scope="col">Código</th><th scope="col">Producto</th><th scope="col">Moneda</th><th scope="col" class="ui-num">Costo s/IVA</th><th scope="col" class="ui-num">IVA</th><th scope="col" class="ui-num">Bonif.</th><th scope="col" class="ui-num">Cantidad</th></tr></thead>
+  <tbody>{% for l in items %}<tr>
+    <td class="ui-nowrap">{{ l.purchase.accounting_date|date:"d/m/Y" }}</td>
+    <td class="ui-nowrap"><a class="ui-link" href="{% url 'purchasing:purchase_detail' l.purchase.pk %}">{{ l.purchase.short_label }} {{ l.purchase.number }}</a></td>
+    <td>{{ l.purchase.supplier }}</td><td>{{ l.variant.sku|default:"—" }}</td><td>{{ l.description }}</td><td>{{ l.purchase.currency }}</td>
+    <td class="ui-num">{{ l.unit_cost|money }}</td><td class="ui-num">{{ l.vat_rate|floatformat:"-2" }} %</td><td class="ui-num">{% if l.bonus_pct %}{{ l.bonus_pct|floatformat:"-2" }} %{% endif %}</td><td class="ui-num">{{ l.quantity|floatformat:"-3" }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% elif filtered %}{% include "ui/components/empty.html" with icon="search" title="No hay compras con esos filtros" text="Probá con otro producto o sacá algún filtro." %}
+{% else %}{% include "ui/components/empty.html" with icon="cart" title="Todavía no hay productos comprados" text="Aparecen cuando cargás una compra con productos." %}{% endif %}
+{% endblock %}

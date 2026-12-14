@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Proveedores · Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Proveedores</h1>
+  <div class="ui-pagehead__actions">
+    <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}exportar=csv" class="ui-btn ui-btn--secondary">Exportar a Excel (CSV)</a>
+    {% if can_import %}<a href="{% url 'purchasing:supplier_import' %}" class="ui-btn ui-btn--secondary">Importar</a>{% endif %}
+    {% if can_add %}<a href="{% url 'purchasing:supplier_create' %}" class="ui-btn ui-btn--primary">Nuevo proveedor</a>{% endif %}
+  </div></div>
+{% include "ui/components/help.html" with text="Los proveedores son una lista aparte de los clientes. El saldo es lo que Deutsch les debe según los comprobantes cargados; los pagos llegan con el módulo de pagos a proveedores." %}
+<form method="get" class="ui-filterbar" aria-label="Filtrar los proveedores">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Buscar</span><input type="search" name="q" value="{{ f.q }}" placeholder="Nombre, código o CUIT" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Estado</span><select name="estado" class="ui-input"><option value="">Todos</option><option value="activos" {% if f.estado == "activos" %}selected{% endif %}>Activos</option><option value="inactivos" {% if f.estado == "inactivos" %}selected{% endif %}>Inactivos</option></select></label>
+  </div>
+  <div class="ui-filterbar__more">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Condición de IVA</span><select name="iva" class="ui-input"><option value="">Todas</option>{% for code, label in vat_choices %}<option value="{{ code }}" {% if f.iva == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Provincia</span><select name="provincia" class="ui-input"><option value="">Todas</option>{% for p in provinces %}<option value="{{ p }}" {% if f.provincia == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button> <a href="{% url 'purchasing:suppliers' %}" class="ui-link">Limpiar</a></div>
+  </div>
+</form>
+{% if items %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Proveedores</caption>
+  <thead><tr><th scope="col">Razón social</th><th scope="col">Documento</th><th scope="col">Condición de IVA</th><th scope="col">Provincia</th><th scope="col">Plazo</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for s in items %}<tr>
+    <td><a class="ui-link" href="{% url 'purchasing:supplier_detail' s.pk %}">{{ s.legal_name }}</a>{% if s.trade_name and s.trade_name != s.legal_name %}<br><span class="ui-subline">{{ s.trade_name }}</span>{% endif %}{% if s.internal_code %}<span class="ui-subline"> · cód. {{ s.internal_code }}</span>{% endif %}</td>
+    <td class="ui-nowrap">{{ s.tax_id_type }} {{ s.tax_id }}</td>
+    <td>{{ s.get_vat_condition_display }}</td>
+    <td>{{ s.province|default:"—" }}</td>
+    <td>{% if s.due_days %}{{ s.due_days }} días{% else %}—{% endif %}</td>
+    <td>{% if s.is_active %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Inactivo" "neutral" "pause" %}{% endif %}</td>
+    <td class="ui-nowrap"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="{% url 'purchasing:supplier_detail' s.pk %}">Ver<span class="sr-only"> {{ s.legal_name }}</span></a></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% include "ui/components/pagination.html" %}
+{% elif f.q or f.estado or f.iva or f.provincia %}
+{% include "ui/components/empty.html" with icon="search" title="No hay proveedores con esos filtros" text="Probá con otro nombre o sacá algún filtro." %}
+{% else %}
+{% url 'purchasing:supplier_create' as create_url %}
+{% if can_add %}{% include "ui/components/empty.html" with icon="users" title="Todavía no hay proveedores" text="Cargá el primero a mano o importá la lista completa desde un archivo CSV." action_href=create_url action_label="Nuevo proveedor" %}{% else %}{% include "ui/components/empty.html" with icon="users" title="Todavía no hay proveedores" %}{% endif %}
+{% endif %}
+{% endblock %}
