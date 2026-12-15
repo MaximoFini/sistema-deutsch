@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 from datetime import timedelta
@@ -23,6 +24,15 @@ logger = logging.getLogger(__name__)
 
 TN_REQUIRED_SETTINGS = ("TN_APP_ID", "TN_CLIENT_SECRET")
 ML_REQUIRED_SETTINGS = ("ML_APP_ID", "ML_CLIENT_SECRET", "ML_REDIRECT_URI")
+ML_WEBHOOK_SETTING = "ML_WEBHOOK_TOKEN"
+
+
+def ml_webhook_token_ok(token: str) -> bool:
+    """Compara en tiempo constante contra ML_WEBHOOK_TOKEN. Token vacío en el sistema: rechaza todo."""
+    expected = str(getattr(settings, ML_WEBHOOK_SETTING, "") or "").strip()
+    if not expected or not token:
+        return False
+    return hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
 
 
 def missing_settings(names) -> list[str]:
@@ -40,7 +50,14 @@ class WebhookView(View):
     panel_access = "webhook"  # autenticado por firma del canal, no por login
     http_method_names = ["post"]
 
-    def post(self, request, channel_code):
+    def post(self, request, channel_code, token=""):
+        if channel_code == Channel.MERCADOLIBRE and not ml_webhook_token_ok(token):
+            # Sin token o con token incorrecto: no se dice cuál de las dos cosas ni se loguea el valor.
+            logger.warning("Webhook de mercadolibre rechazado: token ausente o inválido")
+            response = HttpResponseForbidden()
+            # Que el logger de Django no escriba la ruta (lleva el token) en "Forbidden: /hooks/...".
+            response._has_been_logged = True
+            return response
         adapter = registry.get(channel_code)
         if adapter is None or not Channel.objects.filter(code=channel_code, is_active=True).exists():
             return HttpResponseNotFound()
@@ -127,9 +144,13 @@ class IntegrationStatusView(PanelPermissionRequiredMixin, TemplateView):
         from . import credentials
 
         missing = missing_settings(ML_REQUIRED_SETTINGS)
+        webhook_missing = missing_settings((ML_WEBHOOK_SETTING,))
         info = {
             "configured": not missing,
-            "missing": missing,
+            "missing": missing + webhook_missing,
+            "webhook_missing": bool(webhook_missing),
+            # Nunca el token: solo el molde de la URL a cargar en Mercado Libre.
+            "webhook_url": f"{self.request.scheme}://{self.request.get_host()}/hooks/mercadolibre/<TOKEN>/",
             "connected": False,
             "label_format": settings.ML_LABEL_FORMAT,
             "every": settings.ML_POLL_MINUTES,

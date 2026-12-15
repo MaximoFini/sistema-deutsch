@@ -173,7 +173,7 @@ def stub_ml_order(router, *, logistic="self_service", order_id=2000001, shipment
 
 def ml_notify(client: Client, resource: str, topic: str = "orders_v2"):
     payload = {"resource": resource, "topic": topic, "application_id": 5555, "user_id": int(S.SELLER)}
-    return client.post("/hooks/mercadolibre/", data=json.dumps(payload), content_type="application/json")
+    return client.post("/hooks/mercadolibre/token-de-test-ml-webhook/", data=json.dumps(payload), content_type="application/json")
 
 
 def run_pending_events(connector) -> int:

@@ -58,6 +58,10 @@
       <form method="post" action="{% url 'sales:manual_edit' doc.pk 'cobro' %}" class="ui-nextstep__payform">{% csrf_token %}
         <label class="ui-field ui-field--inline"><span class="ui-label">Medio de pago</span>
           <select name="payment_method" class="ui-input">{% for code, label in payment_methods %}<option value="{{ code }}" {% if payments.0.method == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {% if doc.status == "delivered" or doc.status == "cancelled" %}
+        <label class="ui-field"><span class="ui-label">Motivo del cambio (obligatorio: el pedido ya está cerrado)</span>
+          <input type="text" name="reason" maxlength="300" required class="ui-input"></label>
+        {% endif %}
         {% if paid %}
         <input type="hidden" name="paid" value="0">
         <button class="ui-btn ui-btn--secondary" data-confirm="El pedido vuelve a figurar como pendiente de cobro. ¿Seguimos?"><span>Marcar como no cobrado</span></button>

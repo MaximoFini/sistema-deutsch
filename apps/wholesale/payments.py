@@ -19,10 +19,11 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Sum
+from django.db.models import Exists, Max, OuterRef, Sum
 from django.utils import timezone
 
 from apps.accounts.mixins import is_store_customer
@@ -50,6 +51,10 @@ BANK_DETAILS_MISSING = (
     "confirmemos tu pedido."
 )
 REMINDER_BEFORE = timedelta(hours=24)
+# Comprobante sin revisar: la reserva queda congelada RECEIPT_REVIEW_HOURS desde el último comprobante; pasado
+# ese plazo se avisa a administración y, si sigue sin revisión RECEIPT_GRACE_HOURS después del aviso, se cancela.
+RECEIPT_REVIEW_HOURS = getattr(settings, "WHOLESALE_RECEIPT_REVIEW_HOURS", 72)
+RECEIPT_GRACE_HOURS = getattr(settings, "WHOLESALE_RECEIPT_GRACE_HOURS", 24)
 
 
 class PaymentError(Exception):
@@ -369,26 +374,56 @@ def _awaiting_transfers():
         document__status=states.AWAITING_PAYMENT,
         document__is_historical=False,  # los históricos no vencen ni mandan recordatorios
         expires_at__isnull=False,
-    ).annotate(has_receipt=Exists(PaymentReceipt.objects.filter(document=OuterRef("document"))))
+    ).annotate(
+        has_receipt=Exists(PaymentReceipt.objects.filter(document=OuterRef("document"))),
+        last_receipt_at=Max("document__receipts__created_at"),
+    )
+
+
+def _receipt_gate(order, doc, now) -> bool:
+    """Pedido vencido con comprobante: True si todavía no se puede cancelar (y, si toca, avisa).
+
+    1. Hasta RECEIPT_REVIEW_HOURS después del último comprobante, la reserva sigue congelada.
+    2. Pasado ese plazo, se avisa a administración (una sola vez por comprobante).
+    3. Recién RECEIPT_GRACE_HOURS después del aviso, si nadie lo revisó, se cancela (devuelve False).
+    """
+    last = order.last_receipt_at or now
+    if now < last + timedelta(hours=RECEIPT_REVIEW_HOURS):
+        return True
+    notified = order.receipt_review_notified_at
+    if notified is None or notified < last:
+        last_pk = doc.receipts.order_by("-created_at", "-pk").values_list("pk", flat=True).first()
+        alerts.emit(
+            "wholesale.receipt_unreviewed",
+            title=f"{doc.channel_reference} tiene un comprobante sin revisar hace más de {RECEIPT_REVIEW_HOURS} h",
+            body=(
+                f"Revisalo y confirmá el pago o cancelá el pedido. Si nadie lo revisa, en "
+                f"{RECEIPT_GRACE_HOURS} h se cancela solo y se libera la mercadería."
+            ),
+            link_url=f"/pedidos/{doc.pk}/",
+            dedupe_key=f"receipt-review:{doc.pk}:{last_pk}",
+        )
+        WholesaleOrder.objects.filter(pk=order.pk).update(receipt_review_notified_at=now)
+        return True
+    return now < notified + timedelta(hours=RECEIPT_GRACE_HOURS)
 
 
 def expire_orders(now=None) -> dict:
-    """Cancela los pedidos por transferencia vencidos sin comprobante. Con comprobante sin confirmar, alerta."""
+    """Cancela los pedidos por transferencia vencidos. Con comprobante sin confirmar no cancela enseguida:
+    ver `_receipt_gate` (congelado 72 h, aviso a administración y recién 24 h después se cancela)."""
     now = now or timezone.now()
     result = {"expired": 0, "with_receipt": 0}
     due = list(_awaiting_transfers().filter(expires_at__lte=now).select_related("document__customer"))
     for order in due:
         doc = order.document
-        if order.has_receipt:
+        if order.has_receipt and _receipt_gate(order, doc, now):
             result["with_receipt"] += 1
-            alerts.emit(
-                "wholesale.order_expired",
-                title=f"{doc.channel_reference} venció con un comprobante sin confirmar",
-                body="No lo cancelamos solo: revisá el comprobante y confirmá el pago o cancelá el pedido.",
-                link_url=f"/pedidos/{doc.pk}/",
-                dedupe_key=f"expired-receipt:{doc.pk}",
-            )
             continue
+        reason = (
+            "Venció el plazo y el comprobante no se revisó a tiempo"
+            if order.has_receipt
+            else "Venció el plazo para pagar la transferencia"
+        )
         try:
             with transaction.atomic():
                 # Se bloquea el documento y se vuelve a mirar: entre la lista de arriba y acá el cliente pudo
@@ -396,12 +431,10 @@ def expire_orders(now=None) -> dict:
                 doc = SalesDocument.objects.select_for_update(of=("self",)).get(pk=doc.pk)
                 if doc.status != states.AWAITING_PAYMENT:
                     continue
-                if PaymentReceipt.objects.filter(document=doc).exists():
+                if not order.has_receipt and PaymentReceipt.objects.filter(document=doc).exists():
                     result["with_receipt"] += 1
                     continue
-                changed = states.change_status(
-                    doc, states.CANCELLED, system=True, reason="Venció el plazo para pagar la transferencia"
-                )
+                changed = states.change_status(doc, states.CANCELLED, system=True, reason=reason)
                 if not changed:
                     continue
                 WholesaleOrder.objects.filter(pk=order.pk).update(expired_at=timezone.now())

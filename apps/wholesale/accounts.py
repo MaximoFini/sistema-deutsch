@@ -71,6 +71,10 @@ class AccountError(Exception):
     """Error de negocio con un mensaje para mostrar tal cual."""
 
 
+class DuplicateRegistration(AccountError):
+    """El CUIT o el email ya existen. Quien se registra NUNCA ve esto: recibe la respuesta genérica."""
+
+
 def normalize_cuit(value: str) -> str:
     return "".join(ch for ch in str(value or "") if ch.isdigit())
 
@@ -166,9 +170,9 @@ def register(*, data: dict, password: str, request=None) -> CustomerAccount:
     cuit = validate_cuit(data["cuit"])
     email = data["email"].strip().lower()
     if CustomerAccount.objects.filter(cuit=cuit).exists():
-        raise AccountError("Ese CUIT ya tiene una cuenta.")
+        raise DuplicateRegistration("Ese CUIT ya tiene una cuenta.")
     if User.objects.filter(email__iexact=email).exists():
-        raise AccountError("Ese email ya está registrado.")
+        raise DuplicateRegistration("Ese email ya está registrado.")
     name = (data.get("trade_name") or data["legal_name"]).strip()[:150]
     user = User.objects.create_user(email=email, full_name=name, password=password)
     registration = {k: str(data.get(k, "") or "").strip() for k in DATA_FIELDS}

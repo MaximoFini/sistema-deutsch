@@ -34,6 +34,33 @@ class TreasuryError(Exception):
     """Algo que la persona tiene que corregir. El mensaje se muestra tal cual."""
 
 
+def _gate_period(on_date, user, request, action, *, record=True) -> bool:
+    """Período contable cerrado: solo el Administrador puede cargar o revertir con esa fecha (y queda auditado).
+
+    Devuelve True si hubo que saltearlo. Sin una persona atrás (sistema) no controla: lo automático sigue
+    frenado por el motor contable, que deja el asiento pendiente.
+    """
+    from apps.accounting import services as accounting
+
+    if not getattr(user, "pk", None) or not accounting.enabled():
+        return False
+    try:
+        return accounting.check_period(on_date, user=user, request=request, action=action, record=record)
+    except accounting.PeriodClosed as exc:
+        raise TreasuryError(str(exc)) from None
+
+
+def _gate_reversal(source_key: str, user, request, action) -> None:
+    """Antes de revertir: si el asiento vigente cae en un período cerrado y no es Administrador, no se hace nada."""
+    from apps.accounting import services as accounting
+
+    if not getattr(user, "pk", None) or not accounting.enabled():
+        return
+    entry = accounting._live_entry(source_key)
+    if entry is not None:
+        _gate_period(entry.date, user, request, action, record=False)
+
+
 def money(value) -> Decimal:
     try:
         number = Decimal(str(value).strip().replace(",", ".")) if not isinstance(value, Decimal) else value
@@ -162,6 +189,14 @@ def record_movement(
         raise TreasuryError("La fecha no puede ser futura.")
     if check_account:
         assert_usable(account, date)
+    override = False
+    if (
+        post_accounting
+        and origin in (Movement.Origin.MANUAL, Movement.Origin.IMPORT)
+        and account.ledger_account_code
+        and counter_account_code
+    ):
+        override = _gate_period(date, user, request, "movimiento de tesorería")
     if concept is not None and not concept.is_active and origin == Movement.Origin.MANUAL:
         raise TreasuryError(f"El concepto «{concept}» está inactivo.")
     movement = Movement.objects.create(
@@ -175,11 +210,11 @@ def record_movement(
         after={"cuenta": str(account), "tipo": direction, "importe": str(amount), "origen": origin},
     )  # fmt: skip
     if post_accounting and origin in (Movement.Origin.MANUAL, Movement.Origin.IMPORT):
-        _post_accounting(movement, user)
+        _post_accounting(movement, user, override_closed=override)
     return movement
 
 
-def _post_accounting(movement: Movement, user) -> None:
+def _post_accounting(movement: Movement, user, override_closed: bool = False) -> None:
     from apps.accounting import services as accounting
 
     if not accounting.enabled():
@@ -201,16 +236,17 @@ def _post_accounting(movement: Movement, user) -> None:
             },
         ),
         user=user,
+        override_closed=override_closed,
     )
 
 
-def _reverse_accounting(source_key: str, reason: str, on_date: date, user) -> None:
+def _reverse_accounting(source_key: str, reason: str, on_date: date, user, request=None) -> None:
     from apps.accounting import services as accounting
 
     if not accounting.enabled():
         return
     try:
-        accounting.reverse_event(source_key, reason, on_date, user=user)
+        accounting.reverse_event(source_key, reason, on_date, user=user, request=request)
     except accounting.AccountingError:
         pass  # el movimiento no había generado asiento (o ya estaba revertido)
 
@@ -232,6 +268,7 @@ def revert_movement(
         raise TreasuryError("Es parte de una transferencia: revertí la transferencia completa.")
     if getattr(movement, "statement_line", None) is not None:
         raise TreasuryError("Está conciliado con el extracto: primero desconcilialo.")
+    _gate_reversal(f"treasury:movement:{movement.pk}", user, request, "reversión de movimiento de tesorería")
     opposite = (
         Movement.Direction.OUT if movement.direction == Movement.Direction.IN else Movement.Direction.IN
     )
@@ -245,7 +282,7 @@ def revert_movement(
         user, "treasury.movement_reverted", movement, request=request,
         before={"importe": str(movement.amount), "tipo": movement.direction}, after={"motivo": reason},
     )  # fmt: skip
-    _reverse_accounting(f"treasury:movement:{movement.pk}", reason, counter.date, user)
+    _reverse_accounting(f"treasury:movement:{movement.pk}", reason, counter.date, user, request)
     return counter
 
 
@@ -275,6 +312,9 @@ def add_transfer(
         raise TreasuryError("La fecha no puede ser futura.")
     assert_usable(source, date)
     assert_usable(target, date)
+    override = False
+    if source.ledger_account_code and target.ledger_account_code:
+        override = _gate_period(date, user, request, "transferencia entre cuentas")
     transfer = FundsTransfer.objects.create(
         from_account=source, to_account=target, date=date, amount=amount, description=description.strip()[:300],
         created_by=user if getattr(user, "pk", None) else None,
@@ -290,11 +330,11 @@ def add_transfer(
         user, "treasury.transfer_created", transfer, request=request,
         after={"origen": str(source), "destino": str(target), "importe": str(amount)},
     )  # fmt: skip
-    _post_transfer_accounting(transfer, user)
+    _post_transfer_accounting(transfer, user, override_closed=override)
     return transfer
 
 
-def _post_transfer_accounting(transfer: FundsTransfer, user) -> None:
+def _post_transfer_accounting(transfer: FundsTransfer, user, override_closed: bool = False) -> None:
     from apps.accounting import services as accounting
 
     if not accounting.enabled():
@@ -312,6 +352,7 @@ def _post_transfer_accounting(transfer: FundsTransfer, user) -> None:
             account_overrides={"cuenta_origen": src, "cuenta_destino": dst},
         ),
         user=user,
+        override_closed=override_closed,
     )
 
 
@@ -323,6 +364,7 @@ def revert_transfer(transfer: FundsTransfer, *, reason: str, user, request=None)
     transfer = FundsTransfer.objects.select_for_update().get(pk=transfer.pk)
     if transfer.reverted_at:
         raise TreasuryError("Esa transferencia ya fue revertida.")
+    _gate_reversal(f"treasury:transfer:{transfer.pk}", user, request, "reversión de transferencia")
     for leg in transfer.legs.filter(origin=Movement.Origin.TRANSFER).order_by("id"):
         revert_movement(leg, reason=reason, user=user, request=request, _allow_transfer_leg=True)
     transfer.reverted_at = timezone.now()
@@ -330,7 +372,7 @@ def revert_transfer(transfer: FundsTransfer, *, reason: str, user, request=None)
     transfer.revert_reason = reason[:300]
     transfer.save(update_fields=["reverted_at", "reverted_by", "revert_reason", "updated_at"])
     audit.record(user, "treasury.transfer_reverted", transfer, request=request, after={"motivo": reason})
-    _reverse_accounting(f"treasury:transfer:{transfer.pk}", reason, timezone.localdate(), user)
+    _reverse_accounting(f"treasury:transfer:{transfer.pk}", reason, timezone.localdate(), user, request)
     return transfer
 
 

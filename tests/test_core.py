@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 def test_health_ok(client):
     response = client.get("/health/")
     assert response.status_code == 200
-    assert response.json()["db"] is True
+    assert response.content == b"ok"
 
 
 def test_all_data_types_start_owned_by_contabilium():

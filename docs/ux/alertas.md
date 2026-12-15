@@ -42,6 +42,8 @@ Reglas: el **rojo** es solo para lo crítico y lo vencido; los **contadores de t
 | orders.cancelled_in_progress | Atención | Administrador | Devolver a la estantería lo que ya estaba separado. |
 | accounting.entry_pending | Atención | Administrador | Configurar la cuenta que falta y reprocesar en Contabilidad › Pendientes. |
 | treasury.collection_failed | Atención | Administrador | Revisar la cuenta del medio de cobro en Tesorería › Medios de cobro y cargar el ingreso a mano. |
+| purchasing.void_with_sales | Atención | Administrador | Revisar el costo del producto: se anuló una compra y ya había ventas con ese costo. |
+| wholesale.receipt_unreviewed | Atención | Administrador | Revisar el comprobante del pedido mayorista antes de que se cancele solo. |
 | privacy.data_request | Atención | Administrador | Responder el pedido dentro del plazo legal. |
 | integration.sync_stale | Atención | Administrador | Revisar que el canal esté sincronizando. |
 | orders.new | Informativo | Depósito | Ninguna: el pedido aparece en Preparar. |

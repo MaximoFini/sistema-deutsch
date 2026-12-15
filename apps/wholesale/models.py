@@ -168,6 +168,9 @@ class WholesaleOrder(models.Model):
     reservation_released_at = models.DateTimeField("reserva liberada", null=True, blank=True)
     balance_returned_at = models.DateTimeField("saldo a favor devuelto", null=True, blank=True)
     expired_at = models.DateTimeField("vencido sin pago", null=True, blank=True)  # lo canceló el vencimiento
+    receipt_review_notified_at = models.DateTimeField(
+        "aviso de comprobante sin revisar", null=True, blank=True
+    )  # se avisó a administración que el comprobante lleva demasiado sin revisarse
 
     class Meta:
         verbose_name = "pedido mayorista"

@@ -53,6 +53,7 @@
       </div>
     </fieldset></div>
 
+    {% if form.authorize_credit %}<div class="st-card p-5">{% include "store/components/field.html" with field=form.authorize_credit %}</div>{% endif %}
     <div class="st-card p-5">{% include "store/components/field.html" with field=form.notes %}</div>
   </div>
 

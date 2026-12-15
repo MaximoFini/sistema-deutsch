@@ -43,6 +43,9 @@ class WholesaleNotAllowed(Exception):
     pass
 
 
+PAYMENT_REASON_MAX = 300
+
+
 class ManualOrderError(Exception):
     pass
 
@@ -239,7 +242,9 @@ def _validate_line(ml: ManualLine) -> None:
         if price > MAX_UNIT_PRICE:
             raise ManualOrderError(f"El precio de {sku} es demasiado grande (máximo {MAX_UNIT_PRICE:,.0f}).")
         if price * quantity > MAX_AMOUNT:
-            raise ManualOrderError(f"El total de la línea de {sku} es demasiado grande. Revisá cantidad y precio.")
+            raise ManualOrderError(
+                f"El total de la línea de {sku} es demasiado grande. Revisá cantidad y precio."
+            )
 
 
 def _set_invoice(doc: SalesDocument, invoiced: bool, number: str) -> None:
@@ -269,8 +274,20 @@ def _require_manual(doc, user):
 
 
 @transaction.atomic
-def update_payment(doc: SalesDocument, *, paid: bool, method: str, user, request=None) -> None:
+def update_payment(
+    doc: SalesDocument, *, paid: bool, method: str, user, request=None, reason: str = ""
+) -> None:
+    """Cobrado/no cobrado y medio. En un pedido entregado o cancelado se puede editar, pero con motivo
+    obligatorio (queda en Auditoría)."""
     _require_manual(doc, user)
+    reason = (reason or "").strip()
+    closed = doc.status in states.FINAL
+    if closed and not reason:
+        raise ManualOrderError(
+            "El pedido ya está cerrado (entregado o cancelado). Para cambiar el cobro escribí el motivo."
+        )
+    if len(reason) > PAYMENT_REASON_MAX:
+        raise ManualOrderError(f"El motivo es muy largo: máximo {PAYMENT_REASON_MAX} caracteres.")
     allowed_methods = dict(PAYMENT_METHODS)
     if doc.channel.code == "mayorista":
         allowed_methods[Payment.Method.CURRENT_ACCOUNT] = "Cuenta corriente"
@@ -282,9 +299,7 @@ def update_payment(doc: SalesDocument, *, paid: bool, method: str, user, request
         )
     reference = doc.channel.code  # "manual" o "mayorista"
     # Un presupuesto convertido ya trae su cobro pendiente («presupuesto»): se reutiliza, no se crea otro.
-    payment = (
-        doc.payments.filter(external_reference__in=[reference, "presupuesto"]).order_by("pk").first()
-    )
+    payment = doc.payments.filter(external_reference__in=[reference, "presupuesto"]).order_by("pk").first()
     before = {
         "cobrado": bool(payment and payment.status == Payment.Status.CONFIRMED),
         "medio": getattr(payment, "method", ""),
@@ -310,6 +325,16 @@ def update_payment(doc: SalesDocument, *, paid: bool, method: str, user, request
         before=before,
         after={"cobrado": paid, "medio": method},
     )
+    if closed:
+        audit.record(
+            user,
+            "order.closed_payment_edited",
+            doc,
+            request=request,
+            before=before,
+            after={"cobrado": paid, "medio": method, "estado_del_pedido": doc.status},
+            motivo=reason,
+        )
 
 
 @transaction.atomic

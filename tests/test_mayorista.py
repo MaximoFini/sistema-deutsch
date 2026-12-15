@@ -413,7 +413,7 @@ def test_t4_valid_cuit_normalized():
 def test_t4_register_creates_pending_account(client, roles, admin_user, django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
         response = client.post(reverse("store:register"), registration_data(), follow=True)
-    assert "Te avisamos por email cuando aprobemos tu cuenta" in response.content.decode()
+    assert "Recibimos tu solicitud. Si podemos avanzar te escribimos por email" in response.content.decode()
     account = CustomerAccount.objects.get()
     assert account.status == "pending" and account.customer is None
     assert account.registration["city"] == "Rosario" and account.user.check_password(PASSWORD)
@@ -430,8 +430,8 @@ def test_t4_register_invalid_cuit_and_duplicate(client, approved):
     )
     assert "El CUIT no es válido: revisá los 11 números" in response.content.decode()
     response = client.post(reverse("store:register"), registration_data(email="otro@x.test"))
-    content = response.content.decode()
-    assert "Ese CUIT ya tiene una cuenta" in content and reverse("store:password_reset") in content
+    # Misma respuesta que un registro nuevo: no se revela que el CUIT ya existe.
+    assert response.status_code == 302 and response.url == reverse("store:register_done")
     assert CustomerAccount.objects.count() == 1
 
 

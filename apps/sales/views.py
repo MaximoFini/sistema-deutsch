@@ -382,7 +382,9 @@ class ManualOrderCreateView(PanelPermissionRequiredMixin, View):
         return True
 
     def _retry_context(self, request, form):
-        return self.context(form=form, order_token=self._new_token(request) if form.get("order_token") else "")
+        return self.context(
+            form=form, order_token=self._new_token(request) if form.get("order_token") else ""
+        )
 
     def get(self, request):
         return render(request, self.template, self.context(order_token=self._new_token(request)))
@@ -487,6 +489,7 @@ class ManualEditView(PanelPermissionRequiredMixin, View):
                     method=request.POST.get("payment_method") or Payment.Method.CASH,
                     user=request.user,
                     request=request,
+                    reason=request.POST.get("reason", ""),
                 )
             elif what == "factura":
                 manual.update_invoice(

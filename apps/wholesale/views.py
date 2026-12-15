@@ -136,6 +136,9 @@ class RegisterView(StorePublicMixin, FormView):
         data = form.cleaned_data
         try:
             accounts.register(data=data, password=data["password1"], request=self.request)
+        except accounts.DuplicateRegistration:
+            # Misma respuesta que un registro nuevo: no se revela si el CUIT o el email ya existen.
+            return redirect("store:register_done")
         except accounts.AccountError as exc:
             form.add_error(None, str(exc))
             return self.form_invalid(form)
@@ -471,6 +474,9 @@ class CheckoutView(StoreAccessMixin, FormView):
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["payments"] = checkout.allowed_payments(self.shopper)
+        kwargs["can_authorize_credit"] = bool(
+            self.shopper.acting and self.shopper.user.has_perm(checkout.CREDIT_AUTHORIZE_PERM)
+        )
         return kwargs
 
     def get_context_data(self, **kwargs):
@@ -502,6 +508,7 @@ class CheckoutView(StoreAccessMixin, FormView):
                 snapshot=data["snapshot"],
                 notes=data.get("notes", ""),
                 request=self.request,
+                authorize_credit_excess=bool(data.get("authorize_credit")),
             )
         except checkout.CartChanged as exc:
             self.changes = exc.changes

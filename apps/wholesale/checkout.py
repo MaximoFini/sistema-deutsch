@@ -55,6 +55,19 @@ class CheckoutError(Exception):
     """Algo que el cliente tiene que corregir (mensaje para mostrar tal cual)."""
 
 
+class CreditLimitExceeded(CheckoutError):
+    """El pedido a cuenta corriente deja al cliente por encima de su límite de crédito."""
+
+    def __init__(self, message: str, *, owed: Decimal, total: Decimal, limit: Decimal):
+        super().__init__(message)
+        self.owed, self.total, self.limit = owed, total, limit
+
+
+CREDIT_AUTHORIZE_PERM = (
+    "wholesale.manage_customers"  # quien habilita la cuenta corriente también autoriza pasarse
+)
+
+
 class CartChanged(Exception):
     """Cambió el precio o el stock desde que el cliente vio el carrito. El carrito ya quedó ajustado."""
 
@@ -79,6 +92,59 @@ def read_snapshot(token: str) -> dict[int, tuple[int, str]]:
     except signing.BadSignature:
         return {}
     return {int(v): (int(q), str(p)) for v, q, p in rows}
+
+
+def credit_owed(customer) -> Decimal:
+    """Saldo adeudado en cuenta corriente: lo que falta cobrar de sus pedidos mayoristas a cuenta corriente
+    que no están cancelados."""
+    from apps.sales.payments import annotate_paid
+
+    docs = annotate_paid(
+        SalesDocument.objects.filter(
+            customer=customer,
+            wholesale__payment_method=WholesaleOrder.PaymentMethod.ACCOUNT,
+            is_historical=False,
+        ).exclude(status=states.CANCELLED)
+    )
+    owed = Decimal(0)
+    for doc in docs:
+        pending = doc.total - doc.paid_amount
+        if pending > 0:
+            owed += pending
+    return owed
+
+
+def check_credit_limit(customer, order_total: Decimal, *, authorized_by=None, request=None, doc=None) -> None:
+    """Límite vacío o 0 = sin límite. Si saldo adeudado + pedido lo supera, frena salvo autorización explícita."""
+    limit = customer.credit_limit
+    if limit is None or limit <= 0:
+        return
+    owed = credit_owed(customer)
+    if owed + order_total <= limit:
+        return
+    if authorized_by is not None and authorized_by.has_perm(CREDIT_AUTHORIZE_PERM):
+        audit.record(
+            authorized_by,
+            "wholesale.credit_limit_authorized",
+            doc,
+            request=request,
+            after={
+                "cliente": str(customer),
+                "limite": str(limit),
+                "adeudado": str(owed),
+                "pedido": str(order_total),
+                "queda_en": str(owed + order_total),
+            },
+        )
+        return
+    raise CreditLimitExceeded(
+        f"Este pedido supera el límite de cuenta corriente: el límite es {money(limit)}, hoy se adeudan "
+        f"{money(owed)} y este pedido suma {money(order_total)} (quedaría en {money(owed + order_total)}). "
+        "Un Administrador tiene que autorizarlo, o pagá este pedido con otro medio.",
+        owed=owed,
+        total=order_total,
+        limit=limit,
+    )
 
 
 def allowed_payments(shopper: Shopper, delivery_method: str | None = None) -> list[tuple[str, str]]:
@@ -178,6 +244,7 @@ def place_order(
     snapshot: str,
     notes: str = "",
     request=None,
+    authorize_credit_excess: bool = False,
 ) -> SalesDocument:
     """Confirma el pedido. Lanza CheckoutError (dato a corregir) o CartChanged (cambió precio/stock)."""
     seen = read_snapshot(snapshot)
@@ -185,7 +252,7 @@ def place_order(
         raise CartChanged(["Volvé a revisar el carrito antes de confirmar."])
     try:
         with transaction.atomic():
-            return _place(shopper, delivery, payment_method, seen, notes, request)
+            return _place(shopper, delivery, payment_method, seen, notes, request, authorize_credit_excess)
     except CartChanged as exc:
         with transaction.atomic():  # el ajuste del carrito queda guardado aunque el pedido no
             cart = shopper.cart()
@@ -193,7 +260,9 @@ def place_order(
         raise exc
 
 
-def _place(shopper, delivery, payment_method, seen, notes, request) -> SalesDocument:
+def _place(
+    shopper, delivery, payment_method, seen, notes, request, authorize_credit_excess=False
+) -> SalesDocument:
     account = shopper.account
     customer = account.customer
     cart = shopper.cart()
@@ -272,6 +341,17 @@ def _place(shopper, delivery, payment_method, seen, notes, request) -> SalesDocu
             document=doc,
             note=f"Usado en el pedido {doc.channel_reference}",
             created_by=shopper.user,
+        )
+    if payment_method == WholesaleOrder.PaymentMethod.ACCOUNT:
+        # Se bloquea al cliente para que dos pedidos a la vez no se pasen del límite sin verse.
+        type(customer).objects.select_for_update().get(pk=customer.pk)
+        customer.refresh_from_db(fields=["credit_limit"])
+        check_credit_limit(
+            customer,
+            doc.total,
+            authorized_by=shopper.user if (authorize_credit_excess and shopper.acting) else None,
+            request=request,
+            doc=doc,
         )
     paid_with_balance = applied > 0 and doc.total <= 0
     if paid_with_balance:  # T1: el saldo cubrió todo; no hay nada que cobrar

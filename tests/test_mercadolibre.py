@@ -220,7 +220,7 @@ def test_connect_forbidden_for_ventas(ml, users_by_role, django_user_model):
 
 
 def notify(c, payload):
-    return c.post("/hooks/mercadolibre/", data=json.dumps(payload), content_type="application/json")
+    return c.post("/hooks/mercadolibre/token-de-test-ml-webhook/", data=json.dumps(payload), content_type="application/json")
 
 
 def test_notification_from_other_app_or_seller_ignored(connected):

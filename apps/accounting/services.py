@@ -19,6 +19,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts import roles
 from apps.alerts import services as alerts
 from apps.audit import services as audit
 from apps.core.safe import MAX_MONEY
@@ -107,14 +108,49 @@ def get_settings() -> AccountingSettings:
     return obj
 
 
+def closed_message(limit: date) -> str:
+    return f"El período está cerrado hasta {limit:%d/%m/%Y}. Pedile a un administrador."
+
+
 def assert_open(on_date: date) -> None:
-    """Falla si la fecha cae en un período cerrado (fecha de restricción de carga). Sin fecha cargada, no limita."""
+    """Falla si la fecha cae en un período cerrado (fecha de restricción de carga). Sin fecha cargada, no limita.
+
+    Es el tope duro de lo automático (sin persona atrás): nadie lo saltea. Para lo que hace una persona
+    (asiento manual, borrado, contraasiento) usar `check_period`, que deja pasar al Administrador.
+    """
     limit = get_settings().restriction_date
     if limit and on_date <= limit:
-        raise PeriodClosed(
-            f"La fecha {on_date:%d/%m/%Y} está en un período cerrado: no se puede crear ni modificar nada "
-            f"con fecha hasta el {limit:%d/%m/%Y}."
-        )
+        raise PeriodClosed(closed_message(limit))
+
+
+def can_override_closed_period(user) -> bool:
+    """Administrador (rol de apps/accounts/roles.py) o superusuario."""
+    if not getattr(user, "is_authenticated", False):
+        return False
+    return bool(user.is_superuser or user.groups.filter(name=roles.ADMIN).exists())
+
+
+def check_period(*dates: date, user, request=None, action: str = "", record: bool = True) -> bool:
+    """Control de período para lo que hace una persona. Devuelve True si hubo que saltear el cierre.
+
+    Quien no es Administrador no puede tocar nada con fecha igual o anterior a la de cierre (`PeriodClosed`).
+    El Administrador pasa, y si `record` queda en auditoría (usar `record=False` solo para validar antes).
+    """
+    limit = get_settings().restriction_date
+    closed = sorted({d for d in dates if d is not None and limit and d <= limit})
+    if not closed:
+        return False
+    if not can_override_closed_period(user):
+        raise PeriodClosed(closed_message(limit))
+    if record:
+        audit.record(
+            user, "accounting.closed_period_override", None, request=request,
+            after={
+                "cierre": f"{limit:%d/%m/%Y}", "fechas": ", ".join(f"{d:%d/%m/%Y}" for d in closed),
+                "operacion": action,
+            },
+        )  # fmt: skip
+    return True
 
 
 def cost_center_for_channel(channel_code: str) -> CostCenter | None:
@@ -204,7 +240,7 @@ def _live_entry(source_key: str) -> JournalEntry | None:
     return JournalEntry.objects.filter(source_key=source_key, status=JournalEntry.Status.POSTED).first()
 
 
-def post_event(event: AccountingEvent, *, user=None) -> JournalEntry | None:
+def post_event(event: AccountingEvent, *, user=None, override_closed=False) -> JournalEntry | None:
     """Convierte un evento en asiento. Devuelve el asiento, o None si está apagado o quedó pendiente."""
     if not enabled():
         return None
@@ -213,7 +249,8 @@ def post_event(event: AccountingEvent, *, user=None) -> JournalEntry | None:
         return existing  # idempotente
     try:
         with transaction.atomic():  # si falla, no queda nada a medias y la operación que llamó sigue
-            assert_open(event.occurred_on)
+            if not override_closed:  # solo lo pide quien ya pasó `check_period` siendo Administrador
+                assert_open(event.occurred_on)
             lines = build_lines(event)
             last = (
                 JournalEntry.objects.filter(source_key=event.source_key)
@@ -253,12 +290,19 @@ def _park(event: AccountingEvent, error: str) -> None:
 
 
 @transaction.atomic
-def reverse_event(source_key: str, reason: str, on_date: date, *, user=None) -> JournalEntry:
-    """Contraasiento espejo del asiento vigente. El original queda `reversed` y no se edita."""
+def reverse_event(source_key: str, reason: str, on_date: date, *, user=None, request=None) -> JournalEntry:
+    """Contraasiento espejo del asiento vigente. El original queda `reversed` y no se edita.
+
+    Con un usuario (una persona lo pidió) valen la fecha del contraasiento y la del original: si alguna cae en
+    un período cerrado, solo el Administrador puede. Sin usuario (el sistema) el cierre es un tope duro.
+    """
     original = _live_entry(source_key)
     if original is None:
         raise AccountingError("No hay un asiento vigente para ese evento.")
-    assert_open(on_date)
+    if user is not None:
+        check_period(on_date, original.date, user=user, request=request, action="contraasiento")
+    else:
+        assert_open(on_date)
     mirror = JournalEntry.objects.create(
         date=on_date, description=f"Reversión: {original.description}"[:300], origin=original.origin,
         reverses=original, reason=reason[:255], created_by=user, currency=original.currency,
@@ -315,7 +359,7 @@ def create_manual_entry(
 ) -> JournalEntry:
     """Asiento manual. `lines`: lista de (cuenta, debe, haber, centro_o_None). Valida R1, R2, R3 y R9."""
     if not as_template:
-        assert_open(on_date)
+        check_period(on_date, user=user, request=request, action="asiento manual")
     if len(lines) < 2:
         raise AccountingError("Un asiento necesita al menos dos líneas.")
     debit = credit = Decimal(0)
@@ -328,7 +372,9 @@ def create_manual_entry(
         if not d.is_finite() or not c.is_finite():
             raise AccountingError(f"La línea de {account} tiene un importe que no es un número.")
         if d < 0 or c < 0:
-            raise AccountingError(f"La línea de {account} tiene un importe negativo: usá el otro lado del asiento.")
+            raise AccountingError(
+                f"La línea de {account} tiene un importe negativo: usá el otro lado del asiento."
+            )
         if d > MAX_MONEY or c > MAX_MONEY:
             raise AccountingError(f"La línea de {account} tiene un importe demasiado grande.")
         d, c = _money(d), _money(c)
@@ -366,7 +412,7 @@ def delete_manual_entry(entry: JournalEntry, *, user, request=None) -> None:
     if not entry.is_manual:
         raise AccountingError("Los asientos automáticos no se borran: se revierten.")
     if not entry.is_template:
-        assert_open(entry.date)
+        check_period(entry.date, user=user, request=request, action="borrado de asiento manual")
     audit.record(
         user, "accounting.manual_entry_deleted", entry, request=request, before={"leyenda": entry.description}
     )

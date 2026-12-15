@@ -158,6 +158,8 @@ STOCK_FEED_CHANNEL = env("STOCK_FEED_CHANNEL", default="tiendanube")
 ML_APP_ID = env("ML_APP_ID", default="")
 ML_CLIENT_SECRET = env("ML_CLIENT_SECRET", default="")
 ML_REDIRECT_URI = env("ML_REDIRECT_URI", default="")
+# Token secreto en la URL del webhook de Mercado Libre (/hooks/mercadolibre/<token>/). Vacío: se rechaza todo.
+ML_WEBHOOK_TOKEN = env("ML_WEBHOOK_TOKEN", default="")
 ML_SITE = env("ML_SITE", default="MLA")
 ML_POLL_MINUTES = env.int("ML_POLL_MINUTES", default=5)
 ML_LABEL_FORMAT = env("ML_LABEL_FORMAT", default="pdf")  # pdf | zpl2 (impresora a confirmar)

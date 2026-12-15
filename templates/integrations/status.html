@@ -65,6 +65,11 @@
       {% else %}
         <p class="ui-small">Todavía no está conectada. La autorización la hace el dueño de la cuenta de Deutsch.</p>
       {% endif %}
+      {% if ml.webhook_missing %}
+        {% if ml.configured %}<p class="ui-small">Falta configurar: ML_WEBHOOK_TOKEN. Hasta entonces los avisos de Mercado Libre se rechazan. Avisale a Kei Software.</p>{% endif %}
+      {% else %}
+        <p class="ui-small">URL de avisos a cargar en Mercado Libre: <code>{{ ml.webhook_url }}</code> (el token lo tiene Kei Software).</p>
+      {% endif %}
       <div class="ui-pagehead__actions">
         {% if perms.integrations.manage_connection and ml.configured %}
         <form method="post" action="{% url 'mercadolibre:connect' %}">{% csrf_token %}<button class="ui-btn ui-btn--secondary ui-btn--sm">{% if ml.connected %}Reconectar{% else %}Conectar Mercado Libre{% endif %}</button></form>

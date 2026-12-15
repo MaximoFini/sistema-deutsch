@@ -14,5 +14,11 @@ urlpatterns = [
 ]
 
 webhook_urlpatterns = [
+    path(
+        "mercadolibre/<str:token>/",
+        views.WebhookView.as_view(),
+        {"channel_code": "mercadolibre"},
+        name="webhook_ml",
+    ),
     path("<slug:channel_code>/", views.WebhookView.as_view(), name="webhook"),
 ]

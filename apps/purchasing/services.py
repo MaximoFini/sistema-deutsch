@@ -20,6 +20,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import DecimalField, ExpressionWrapper, F, Sum
 from django.utils import timezone
 
+from apps.alerts import services as alerts
 from apps.audit import services as audit
 from apps.core import sources
 from apps.core.company import get_company
@@ -469,6 +470,7 @@ def void_purchase(purchase, *, reason: str, user, request=None) -> list[str]:
     )
     if purchase.is_voided:
         raise PurchaseError("La compra ya está anulada.")
+    _gate_closed_period(purchase, user)
     notices: list[str] = []
     ct = ContentType.objects.get_for_model(PurchaseLine)
     for line in purchase.lines.select_related("variant"):
@@ -488,7 +490,7 @@ def void_purchase(purchase, *, reason: str, user, request=None) -> list[str]:
                 line.variant, purchase.warehouse, -moved, reference=line, user=user, reverse=True,
                 note=f"Anulación de {purchase.short_label} {purchase.number}"[:255],
             )  # fmt: skip
-    notices += _reverse_accounting(purchase, reason, user)
+    notices += _reverse_accounting(purchase, reason, user, request)
     purchase.status = Purchase.Status.VOIDED
     purchase.voided_at = timezone.now()
     purchase.voided_by = user if getattr(user, "pk", None) else None
@@ -498,6 +500,149 @@ def void_purchase(purchase, *, reason: str, user, request=None) -> list[str]:
         user, "purchasing.purchase_voided", purchase, request=request,
         before={"total": str(purchase.total)}, after={"motivo": reason},
     )  # fmt: skip
+    notices += _recalculate_costs_without(purchase, user, request)
+    return notices
+
+
+def _gate_closed_period(purchase: Purchase, user) -> None:
+    """Anular deja un contraasiento y marca el asiento original como revertido: si ese asiento está en un período
+    cerrado, solo el Administrador puede (se valida antes de mover nada)."""
+    from apps.accounting import services as accounting
+
+    if not accounting.enabled() or not getattr(user, "pk", None):
+        return
+    entry = accounting._live_entry(purchase.source_key)
+    if entry is None:
+        return
+    try:
+        accounting.check_period(entry.date, timezone.localdate(), user=user, record=False)
+    except accounting.PeriodClosed as exc:
+        raise PurchaseError(str(exc)) from None
+
+
+def _recalculate_costs_without(purchase: Purchase, user, request=None) -> list[str]:
+    """Al anular, el costo promedio de cada variante se recalcula como si esa compra no hubiera existido.
+
+    Se rehace el promedio ponderado desde el costo que había antes de la compra, recorriendo en orden las
+    entradas y salidas de stock posteriores (sin contar las de esta compra). Lo ya vendido NO se toca: las
+    ventas pasadas guardan el costo con el que salieron. Si hubo salidas después de la compra, se avisa.
+    Si lo recibido ya se consumió (el stock sin esta compra quedaría negativo) el stock se toma en cero, así
+    que el costo nunca queda negativo ni raro; sin entradas posteriores vuelve al costo anterior. Si alguien
+    cargó el costo a mano después, no se pisa.
+    """
+    if not purchase.effects_applied or purchase.is_credit_note:
+        return []
+    notices: list[str] = []
+    seen: set[int] = set()
+    for line in purchase.lines.select_related("variant"):
+        if line.variant is None or line.quantity <= 0 or line.variant_id in seen:
+            continue
+        seen.add(line.variant_id)
+        notices += _recalculate_variant_cost(purchase, line.variant, user, request)
+    return notices
+
+
+def _line_cost(line: PurchaseLine, purchase: Purchase) -> Decimal:
+    return line.net / line.quantity * purchase.exchange_rate
+
+
+def _recalculate_variant_cost(purchase: Purchase, variant, user, request) -> list[str]:
+    ct = ContentType.objects.get_for_model(PurchaseLine)
+    own_ids = {str(pk) for pk in purchase.lines.values_list("pk", flat=True)}
+    moves = StockMovement.objects.filter(variant=variant, affects="on_hand")
+    own_first = moves.filter(reference_type=ct, reference_id__in=own_ids).order_by("created_at").first()
+    start = min(purchase.created_at, own_first.created_at) if own_first else purchase.created_at
+    owned = stock_managed_here() and not inventory.is_service(variant)
+    base = pricing.current_cost(variant, at=start)
+    base_cost = base.cost if base else None
+    name = f"{purchase.short_label} {purchase.number}"
+    notices: list[str] = []
+
+    # Salidas posteriores a la compra (ventas, ajustes): salieron con el costo de esta compra.
+    out_units, out_count = ZERO, 0
+    later = []
+    if owned:
+        later = [
+            m for m in moves.filter(created_at__gte=start).order_by("created_at", "id")
+            if not (m.reference_type_id == ct.pk and m.reference_id in own_ids)
+        ]  # fmt: skip
+        for m in later:
+            if m.quantity < 0 and m.kind != StockMovement.Kind.PURCHASE:
+                out_units += -m.quantity
+                out_count += 1
+    if out_count:
+        text = (
+            f"{variant.sku}: después de la compra {name} hubo {out_count} salida(s) de stock "
+            f"({out_units:g} u.) con el costo de esa compra. Esas ventas no se tocan: quedan como salieron."
+        )
+        notices.append(text)
+        alerts.emit(
+            "purchasing.void_with_sales", title=f"Anulaste una compra con ventas posteriores: {variant.sku}",
+            body=text, link_url=f"/compras/{purchase.pk}/",
+            dedupe_key=f"purchasing:void:{purchase.pk}:{variant.pk}",
+        )  # fmt: skip
+
+    manual_after = VariantCost.objects.filter(
+        variant=variant, valid_from__gt=start,
+        source__in=[VariantCost.Source.MANUAL, VariantCost.Source.MASS_UPDATE, VariantCost.Source.IMPORT],
+    ).exists()  # fmt: skip
+    if manual_after:
+        notices.append(
+            f"{variant.sku}: el costo se cargó a mano después de esa compra, así que no lo recalculamos."
+        )
+        new_cost = None
+    elif owned:
+        stock = _on_hand_total(variant) - sum((m.quantity for m in later), ZERO)
+        stock = max(stock, ZERO)  # lo recibido ya consumido no deja stock negativo: se parte de cero
+        cost = base_cost
+        line_ids = {m.reference_id for m in later if m.reference_type_id == ct.pk}
+        lines = {
+            str(ln.pk): ln for ln in PurchaseLine.objects.filter(pk__in=line_ids).select_related("purchase")
+        }
+        for m in later:
+            ln = lines.get(m.reference_id) if m.reference_type_id == ct.pk else None
+            if ln is not None and ln.purchase.is_voided:
+                continue  # compra anulada: su entrada y su salida se compensan
+            if ln is not None and m.quantity > 0 and not ln.purchase.is_credit_note and ln.quantity > 0:
+                unit = _line_cost(ln, ln.purchase)
+                if cost is None or stock <= 0:
+                    cost = pricing.q2(unit)
+                else:
+                    cost = pricing.weighted_average(stock, cost, m.quantity, unit)
+            stock = max(stock + m.quantity, ZERO)
+        new_cost = cost
+    else:  # el stock lo lleva Contabilium: el costo es el de la última compra que sigue vigente
+        newer = (
+            PurchaseLine.objects.filter(variant=variant, quantity__gt=0, purchase__created_at__gt=start)
+            .exclude(purchase=purchase)
+            .exclude(purchase__status=Purchase.Status.VOIDED)
+            .select_related("purchase").order_by("purchase__created_at", "pk")
+        )  # fmt: skip
+        newer = [ln for ln in newer if not ln.purchase.is_credit_note]
+        new_cost = pricing.q2(_line_cost(newer[-1], newer[-1].purchase)) if newer else base_cost
+
+    if not manual_after and new_cost is None:
+        notices.append(
+            f"{variant.sku}: no había un costo anterior a esa compra, así que el costo quedó como estaba. "
+            "Revisalo en Precios."
+        )
+    elif new_cost is not None and new_cost >= 0:
+        current = pricing.current_cost(variant)
+        row = pricing.set_cost(
+            variant, new_cost, source=VariantCost.Source.PURCHASE, user=user,
+            note=f"Anulación de {name}: costo recalculado sin esa compra"[:200],
+        )  # fmt: skip
+        if row is not None:
+            notices.append(
+                f"{variant.sku}: el costo volvió a {new_cost:,.2f} (era {current.cost if current else 0:,.2f}) "
+                "porque anulaste esa compra."
+            )
+    if out_count or notices:
+        audit.record(
+            user, "purchasing.cost_recalculated", purchase, request=request,
+            after={"variante": variant.sku, "costo": str(new_cost) if new_cost is not None else "sin cambios",
+                   "salidas_posteriores": out_count},
+        )  # fmt: skip
     return notices
 
 
@@ -619,12 +764,14 @@ def _resolve_pending(purchase: Purchase) -> None:
         logger.exception("No se pudo cerrar el asiento pendiente de la compra %s", purchase.pk)
 
 
-def _reverse_accounting(purchase: Purchase, reason: str, user) -> list[str]:
+def _reverse_accounting(purchase: Purchase, reason: str, user, request=None) -> list[str]:
     from apps.accounting import services as accounting
 
     _resolve_pending(purchase)
     try:
-        accounting.reverse_event(purchase.source_key, reason, timezone.localdate(), user=user)
+        accounting.reverse_event(
+            purchase.source_key, reason, timezone.localdate(), user=user, request=request
+        )
     except accounting.AccountingError as exc:
         if "No hay un asiento vigente" in str(exc):
             return []

@@ -504,7 +504,7 @@ def test_tn_privacy_webhook_bad_payload_is_400(client, body):
 
 @pytest.mark.parametrize("body", [b"[1, 2]", b"\xff\xfe", b'"x"', b"7"])
 def test_ml_webhook_non_object_payload_is_403_not_500(ml_connected, body):
-    response = Client().post("/hooks/mercadolibre/", data=body, content_type="application/json")
+    response = Client().post("/hooks/mercadolibre/token-de-test-ml-webhook/", data=body, content_type="application/json")
     assert response.status_code == 403
 
 

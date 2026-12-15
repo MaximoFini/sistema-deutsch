@@ -349,7 +349,7 @@ def test_t9_expiry_cancels_releases_and_notifies(customer, malla, django_capture
     assert log.actor is None and "Venció" in log.metadata["motivo"]
 
 
-def test_t9_expiry_with_receipt_only_alerts(customer, malla):
+def test_t9_expiry_with_receipt_does_not_cancel_right_away(customer, malla):
     doc = order_for(customer, malla)
     payments.upload_receipt(doc, receipt_file(), user=customer.user)
     order = WholesaleOrder.objects.get(document=doc)
@@ -357,7 +357,7 @@ def test_t9_expiry_with_receipt_only_alerts(customer, malla):
     assert result == {"expired": 0, "with_receipt": 1}
     doc.refresh_from_db()
     assert doc.status == states.AWAITING_PAYMENT
-    assert Alert.objects.filter(dedupe_key=f"expired-receipt:{doc.pk}").exists()
+    assert Alert.objects.filter(alert_type__code="wholesale.receipt_unreviewed").exists()
 
 
 def test_t9_reminder_once_a_day_before(customer, malla):

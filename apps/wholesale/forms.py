@@ -1,8 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, SetPasswordForm
-from django.urls import reverse
-from django.utils.html import format_html
 
 from apps.accounts.mixins import is_store_customer
 from apps.fulfillment.models import Carrier
@@ -123,28 +121,11 @@ class RegistrationForm(StoreFormMixin, forms.Form):
             cuit = accounts.validate_cuit(self.cleaned_data["cuit"])
         except ValueError as exc:
             raise forms.ValidationError(str(exc)) from exc
-        if accounts.cuit_has_account(cuit):
-            raise forms.ValidationError(
-                format_html(
-                    'Ese CUIT ya tiene una cuenta. <a class="st-link" href="{}">Ingresá</a> o '
-                    '<a class="st-link" href="{}">recuperá tu contraseña</a>.',
-                    reverse("store:login"),
-                    reverse("store:password_reset"),
-                )
-            )
+        # Que el CUIT ya exista no se dice acá: la respuesta es la misma para todos (ver RegisterView).
         return cuit
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        if get_user_model().objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError(
-                format_html(
-                    'Ese email ya está registrado. <a class="st-link" href="{}">Ingresá</a> o '
-                    '<a class="st-link" href="{}">recuperá tu contraseña</a>.',
-                    reverse("store:login"),
-                    reverse("store:password_reset"),
-                )
-            )
         return email
 
     def clean(self):
@@ -320,9 +301,15 @@ class CheckoutForm(StoreFormMixin, forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
     )
     snapshot = forms.CharField(widget=forms.HiddenInput)
+    authorize_credit = forms.BooleanField(
+        label="Autorizo este pedido aunque supere el límite de cuenta corriente del cliente",
+        required=False,
+    )
 
-    def __init__(self, *args, payments=None, **kwargs):
+    def __init__(self, *args, payments=None, can_authorize_credit=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if not can_authorize_credit:  # solo un Administrador comprando en nombre del cliente lo ve
+            del self.fields["authorize_credit"]
         carriers = list(Carrier.objects.filter(is_active=True).values_list("name", flat=True))
         self.fields["carrier"].choices = [("", "Elegí el expreso")] + [(c, c) for c in carriers]
         self.fields["payment"].choices = payments or []
