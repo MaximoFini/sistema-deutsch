@@ -91,6 +91,18 @@ def test_forbidden_screen_returns_403_without_data(client, users_by_role):
     assert users_by_role[ADMIN].email.encode() not in response.content
 
 
+def test_user_list_hides_wholesale_accounts(admin_client, make_user):
+    from django.utils import timezone
+
+    from apps.wholesale.models import CustomerAccount
+
+    staff = make_user("vendedor@test.local", VENTAS)
+    mayorista = User.objects.create_user(email="cliente@mayorista.test", full_name="Cliente Mayorista")
+    CustomerAccount.objects.create(user=mayorista, cuit="30111111111", accepted_terms_at=timezone.now())
+    users = list(admin_client.get(reverse("accounts:user_list")).context["users"])
+    assert staff in users and mayorista not in users
+
+
 def test_anonymous_is_sent_to_login(client):
     response = client.get(reverse("accounts:user_list"))
     assert response.status_code == 302 and reverse("accounts:login") in response["Location"]

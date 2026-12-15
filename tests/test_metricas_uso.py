@@ -33,16 +33,6 @@ def test_registra_pantallas_con_rol_diseno_y_duracion(client, users_by_role, met
 
 
 @pytest.mark.django_db
-def test_registra_el_diseno_anterior_de_quien_volvio(client, users_by_role, metrics_on):
-    from apps.accounts.models import UserPreference
-
-    UserPreference.objects.create(user=users_by_role[DEPOSITO], ui_v2=False)
-    client.force_login(users_by_role[DEPOSITO])
-    client.get(reverse("sales:prepare"))
-    assert UsageEvent.objects.get().layout == "v1"
-
-
-@pytest.mark.django_db
 def test_no_registra_fragmentos_que_se_refrescan_solos(client, users_by_role, metrics_on):
     client.force_login(users_by_role[VENTAS])
     client.get(reverse("alerts:bell"))

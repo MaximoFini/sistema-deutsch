@@ -26,10 +26,6 @@
           <div class="ui-usermenu__panel">
             <p class="ui-muted" style="padding: 0.25rem 0.5rem; font-size: var(--ui-text-sm)">{{ request.user.get_full_name }}{% if ui_role %} · {{ ui_role }}{% endif %}</p>
             <a class="ui-menuitem" href="{% url 'accounts:preferences' %}">{% icon "settings" %}<span>Preferencias de pantalla</span></a>
-            <form method="post" action="{% url 'accounts:ui_switch' %}">{% csrf_token %}
-              <input type="hidden" name="ui_v2" value="0"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-              <button class="ui-menuitem">{% icon "chevron-left" %}<span>Volver a la versión anterior</span></button>
-            </form>
             <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
               <button class="ui-menuitem">{% icon "logout" %}<span>Salir</span></button>
             </form>
@@ -53,8 +49,12 @@
         </details>
         {% endif %}
       {% endfor %}
-      {% if ui_pref.shortcuts_enabled %}<button type="button" class="ui-navitem" data-open-shortcuts>{% icon "help" %}<span>Atajos de teclado <span class="ui-key">?</span></span></button>{% endif %}
       {% if nav.has_ml_counts %}<span hidden data-ml-counters="{% url 'ml:counters' %}?formato=json"></span>{% endif %}
+      {% if ui_pref.shortcuts_enabled %}
+      <div class="ui-sidebar__foot">
+        <button type="button" class="ui-navitem" data-open-shortcuts>{% icon "help" %}<span>Atajos de teclado <span class="ui-key">?</span></span></button>
+      </div>
+      {% endif %}
     </nav>
 
     <main class="ui-main" id="contenido" tabindex="-1">

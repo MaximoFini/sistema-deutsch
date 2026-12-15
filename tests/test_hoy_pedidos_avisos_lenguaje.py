@@ -13,7 +13,6 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts.models import UserPreference
 from apps.accounts.roles import ADMIN, DEPOSITO, VENDEDOR, VENTAS
 from apps.alerts import services as alerts
 from apps.alerts.models import Alert, AlertReceipt, AlertType
@@ -487,13 +486,9 @@ def test_500_has_code_and_stays_static():
 
 
 def test_every_page_layout_loads_the_one_submit_guard(client, users_by_role):
-    user = users_by_role[ADMIN]
-    for v2 in (True, False):
-        UserPreference.objects.update_or_create(user=user, defaults={"ui_v2": v2})
-        client.logout()
-        login(client, user)
-        html = client.get(reverse("sales:list")).content.decode()
-        assert "panel/ui.js" in html, f"ui_v2={v2}: el diseño no carga el control de un solo envío"
+    login(client, users_by_role[ADMIN])
+    html = client.get(reverse("sales:list")).content.decode()
+    assert "panel/ui.js" in html, "el diseño no carga el control de un solo envío"
     js = (ROOT / "static" / "panel" / "ui.js").read_text(encoding="utf-8")
     assert "Enviando…" in js and "btn.disabled = true" in js and 'addEventListener("submit"' in js
 
@@ -549,12 +544,6 @@ def test_whatsnew_shows_once_then_never_again(client, users_by_role):
     c.logout()
     login(client, users_by_role[DEPOSITO])
     assert "Qué cambió en el panel" not in client.get(reverse("core:home")).content.decode()  # se recuerda
-
-
-def test_whatsnew_is_not_shown_in_the_old_layout(client, users_by_role):
-    UserPreference.objects.create(user=users_by_role[DEPOSITO], ui_v2=False)
-    html = login(client, users_by_role[DEPOSITO]).get(reverse("core:home")).content.decode()
-    assert "Qué cambió en el panel" not in html
 
 
 def test_help_is_keyboard_operable_details_summary(client, users_by_role):

@@ -1,7 +1,5 @@
-{% extends ui_layout|default:"ui/layouts/v1.html" %}
+{% extends "ui/layouts/v2.html" %}
 {% comment %}
-Base del panel. Elige el esqueleto según la preferencia del usuario (M10-05, DDEV-74):
-- ui/layouts/v1.html: el de siempre (barra superior con todos los enlaces);
-- ui/layouts/v2.html: el nuevo (barra lateral agrupada, buscador global, campana y menú de usuario).
-Las pantallas siguen extendiendo «base.html» y usan los mismos bloques (title, content, body, scripts).
+Base del panel: barra lateral agrupada, buscador global, campana y menú de usuario (templates/ui/layouts/v2.html).
+Las pantallas extienden «base.html» y usan los mismos bloques (title, content, body, scripts).
 {% endcomment %}

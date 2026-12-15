@@ -1,5 +1,0 @@
-{# Menú de siempre (esqueleto v1). Sale del registro único apps/core/navigation.py, con las etiquetas y el orden de antes. #}
-{% for item in nav.legacy_before_ml %}<a href="{{ item.url }}" class="hover:underline">{{ item.legacy_label }}</a>
-{% endfor %}{% if nav.legacy_ml %}<span class="contents" hx-get="{% url 'ml:counters' %}" hx-trigger="load, every 60s" hx-swap="innerHTML">{% include "conversations/_menu_links.html" %}</span>
-{% endif %}{% for item in nav.legacy_after_ml %}<a href="{{ item.url }}" class="hover:underline">{{ item.legacy_label }}</a>
-{% endfor %}

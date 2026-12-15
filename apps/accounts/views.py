@@ -61,7 +61,12 @@ class PasswordResetCompleteView(auth_views.PasswordResetCompleteView):
 class UserListView(PanelPermissionRequiredMixin, ListView):
     permission_required = "accounts.manage_users"
     template_name = "accounts/user_list.html"
-    queryset = User.objects.prefetch_related("groups").order_by("-is_active", "full_name")
+    # Solo el equipo interno: las cuentas de clientes mayoristas se ven y administran desde Mayoristas.
+    queryset = (
+        User.objects.filter(customer_account__isnull=True)
+        .prefetch_related("groups")
+        .order_by("-is_active", "full_name")
+    )
     context_object_name = "users"
 
 
@@ -134,10 +139,9 @@ class UserToggleActiveView(PanelPermissionRequiredMixin, View):
 class PreferenceForm(forms.ModelForm):
     class Meta:
         model = UserPreference
-        fields = ["ui_v2", "high_contrast", "text_size", "density", "shortcuts_enabled"]
+        fields = ["high_contrast", "text_size", "density", "shortcuts_enabled"]
         widgets = {"text_size": forms.RadioSelect, "density": forms.RadioSelect}
         help_texts = {
-            "ui_v2": "Barra lateral agrupada y buscador global. Podés volver a la versión anterior cuando quieras.",
             "high_contrast": "Texto y bordes más oscuros (contraste 7:1). Útil con mucha luz o cansancio visual.",
             "text_size": "Agranda todo el panel, no solo el texto.",
             "density": "Cuánto alto tiene cada fila de las tablas.",
@@ -182,24 +186,4 @@ class WhatsNewSeenView(PanelLoginRequiredMixin, View):
         pref.whatsnew_seen = True
         pref.save(update_fields=["whatsnew_seen", "updated_at"])
         remember_preference(request.session, request.user, pref)
-        return redirect(_safe_next(request))
-
-
-class UISwitchView(PanelLoginRequiredMixin, View):
-    """Un clic para pasar al diseño nuevo o volver al anterior. Se recuerda por usuario."""
-
-    http_method_names = ["post"]
-
-    def post(self, request):
-        pref, _ = UserPreference.objects.get_or_create(user=request.user)
-        pref.ui_v2 = request.POST.get("ui_v2") == "1"
-        pref.save(update_fields=["ui_v2", "updated_at"])
-        remember_preference(request.session, request.user, pref)
-        if pref.ui_v2:
-            messages.success(
-                request,
-                "Estás usando el diseño nuevo. Si algo no te sirve, volvé desde tu nombre › «Volver a la versión anterior».",
-            )
-        else:
-            messages.success(request, "Volviste a la versión anterior del panel.")
         return redirect(_safe_next(request))

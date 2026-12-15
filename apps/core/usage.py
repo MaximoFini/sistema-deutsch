@@ -45,9 +45,7 @@ def _role(user) -> str:
 
 
 def _layout(user, request=None) -> str:
-    from apps.accounts.models import preference_for
-
-    return "v2" if preference_for(user, getattr(request, "session", None)).ui_v2 else "v1"
+    return "v2"  # hay un solo diseño; el campo se conserva para no perder el historial de eventos
 
 
 def record(

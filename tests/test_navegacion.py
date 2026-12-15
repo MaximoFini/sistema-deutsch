@@ -8,75 +8,10 @@ from django.contrib.auth.models import Permission
 from django.urls import URLPattern, get_resolver, reverse
 from django.utils import timezone
 
-from apps.accounts.models import UserPreference
 from apps.accounts.roles import ADMIN, DEPOSITO, VENDEDOR, VENTAS
 from apps.core import navigation
 from apps.core.navigation import Navigation
 from tests.test_url_permissions import iter_patterns
-
-# Menú de siempre por rol, tal como se veía antes de M10-05 (foto tomada del _menu.html anterior).
-LEGACY_MENU = {
-    ADMIN: [
-        ("Inicio", "/"),
-        ("Pedidos", "/pedidos/"),
-        ("Preparar", "/pedidos/preparar/"),
-        ("Tandas", "/pedidos/tandas/"),
-        ("Despacho", "/pedidos/despacho/"),
-        ("Expresos", "/pedidos/expresos/"),
-        ("Devoluciones", "/pedidos/devoluciones/"),
-        ("Catálogo", "/catalogo/"),
-        ("Sin vincular", "/catalogo/sin-vincular/"),
-        ("Stock y precios", "/catalogo/stock-precios/"),
-        ("Calidad", "/catalogo/calidad/"),
-        ("Preguntas", "/ml/preguntas/"),
-        ("Mensajes", "/ml/mensajes/"),
-        ("Reclamos", "/ml/reclamos/"),
-        ("Salud", "/ml/salud/"),
-        ("Mayoristas", "/clientes-mayoristas/"),
-        ("Reportes", "/reportes/"),
-        ("Avisos", "/avisos/"),
-        ("Integraciones", "/integraciones/"),
-        ("Usuarios", "/cuenta/usuarios/"),
-        ("Auditoría", "/auditoria/"),
-    ],
-    DEPOSITO: [
-        ("Inicio", "/"),
-        ("Pedidos", "/pedidos/"),
-        ("Preparar", "/pedidos/preparar/"),
-        ("Tandas", "/pedidos/tandas/"),
-        ("Despacho", "/pedidos/despacho/"),
-        ("Devoluciones", "/pedidos/devoluciones/"),
-        ("Catálogo", "/catalogo/"),
-        ("Avisos", "/avisos/"),
-    ],
-    VENTAS: [
-        ("Inicio", "/"),
-        ("Pedidos", "/pedidos/"),
-        ("Preparar", "/pedidos/preparar/"),
-        ("Tandas", "/pedidos/tandas/"),
-        ("Despacho", "/pedidos/despacho/"),
-        ("Devoluciones", "/pedidos/devoluciones/"),
-        ("Catálogo", "/catalogo/"),
-        ("Sin vincular", "/catalogo/sin-vincular/"),
-        ("Stock y precios", "/catalogo/stock-precios/"),
-        ("Calidad", "/catalogo/calidad/"),
-        ("Preguntas", "/ml/preguntas/"),
-        ("Mensajes", "/ml/mensajes/"),
-        ("Reclamos", "/ml/reclamos/"),
-        ("Salud", "/ml/salud/"),
-        ("Mayoristas", "/clientes-mayoristas/"),
-        ("Avisos", "/avisos/"),
-    ],
-    VENDEDOR: [
-        ("Inicio", "/"),
-        ("Pedidos", "/pedidos/"),
-        ("Catálogo", "/catalogo/"),
-        ("Preguntas", "/ml/preguntas/"),
-        ("Mensajes", "/ml/mensajes/"),
-        ("Mayoristas", "/clientes-mayoristas/"),
-        ("Avisos", "/avisos/"),
-    ],
-}
 
 # Pantallas del panel que a propósito NO están en la navegación: detalles (llevan id), descargas,
 # acciones POST, fragmentos HTMX y subpantallas a las que se llega desde otra.
@@ -88,7 +23,6 @@ NOT_IN_NAV = {
     "accounts:password_reset_done",
     "accounts:password_reset_complete",
     "accounts:preferences",
-    "accounts:ui_switch",
     "accounts:whatsnew_seen",
     "accounts:user_create",
     "inventory:warehouse_create",  # se llega desde Depósitos
@@ -170,27 +104,7 @@ NOT_IN_NAV = {
 }
 
 
-def legacy_links(html: str):
-    return [
-        (label.strip(), href)
-        for href, label in re.findall(r'<a href="([^"]+)" class="hover:underline">([^<]+)', html)
-    ]
-
-
 # ── Registro único ──────────────────────────────────────────────────────────────
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("role", [ADMIN, DEPOSITO, VENTAS, VENDEDOR])
-def test_el_menu_de_siempre_no_cambia_para_ningun_rol(client, users_by_role, role):
-    UserPreference.objects.create(user=users_by_role[role], ui_v2=False)
-    client.force_login(users_by_role[role])
-    html = client.get("/").content.decode()
-    assert legacy_links(html) == LEGACY_MENU[role]
-
-
-def test_cantidades_por_rol_como_en_la_auditoria():
-    assert [len(LEGACY_MENU[r]) for r in (ADMIN, VENTAS, DEPOSITO, VENDEDOR)] == [21, 16, 8, 7]
 
 
 @pytest.mark.django_db
@@ -261,42 +175,17 @@ def test_grupos_de_la_barra_lateral_por_rol(users_by_role):
 
 
 @pytest.mark.django_db
-def test_solo_quien_activa_el_interruptor_ve_el_esqueleto_nuevo(client, users_by_role):
-    deposito, ventas = users_by_role[DEPOSITO], users_by_role[VENTAS]
-    client.force_login(deposito)
-    resp = client.post(reverse("accounts:ui_switch"), {"ui_v2": "1", "next": "/pedidos/"})
-    assert resp.status_code == 302 and resp["Location"] == "/pedidos/"
+@pytest.mark.parametrize("role", [ADMIN, DEPOSITO, VENTAS, VENDEDOR])
+def test_todos_los_roles_ven_el_mismo_diseno(client, users_by_role, role):
+    client.force_login(users_by_role[role])
     html = client.get("/pedidos/").content.decode()
     assert 'data-ui="v2"' in html and "ui-sidebar" in html
-    UserPreference.objects.create(user=ventas, ui_v2=False)
-    client.force_login(ventas)
-    html = client.get("/pedidos/").content.decode()
-    assert 'data-ui="v2"' not in html and "Probar el diseño nuevo" in html
-
-
-@pytest.mark.django_db
-def test_un_clic_vuelve_al_anterior_y_se_recuerda(client, users_by_role):
-    user = users_by_role[VENTAS]
-    UserPreference.objects.create(user=user, ui_v2=True)
-    client.force_login(user)
-    assert "Volver a la versión anterior" in client.get("/").content.decode()
-    client.post(reverse("accounts:ui_switch"), {"ui_v2": "0"})
-    client.logout()
-    client.force_login(user)
-    assert 'data-ui="v2"' not in client.get("/").content.decode()
-
-
-@pytest.mark.django_db
-def test_el_interruptor_no_redirige_afuera(client, users_by_role):
-    client.force_login(users_by_role[VENTAS])
-    resp = client.post(reverse("accounts:ui_switch"), {"ui_v2": "1", "next": "https://malo.example.com/"})
-    assert resp["Location"] == "/"
+    assert "Probar el diseño nuevo" not in html and "Volver a la versión anterior" not in html
 
 
 @pytest.mark.django_db
 def test_esqueleto_nuevo_accesible(client, users_by_role):
     user = users_by_role[DEPOSITO]
-    UserPreference.objects.create(user=user, ui_v2=True)
     client.force_login(user)
     html = client.get("/pedidos/preparar/").content.decode()
     assert 'href="#contenido"' in html and "Saltar al contenido" in html and 'id="contenido"' in html
@@ -315,7 +204,6 @@ def test_esqueleto_nuevo_accesible(client, users_by_role):
 def test_contadores_con_espacio_reservado(client, users_by_role):
     """Los contadores llegan después pero ya tienen su lugar: no mueven el diseño."""
     user = users_by_role[VENTAS]
-    UserPreference.objects.create(user=user, ui_v2=True)
     client.force_login(user)
     html = client.get("/").content.decode()
     assert '<span class="ui-count" data-count="questions"></span>' in html
@@ -330,15 +218,16 @@ def test_contadores_con_espacio_reservado(client, users_by_role):
 def test_mensajes_del_sistema_en_el_esqueleto_nuevo(client, users_by_role):
     user = users_by_role[VENTAS]
     client.force_login(user)
-    resp = client.post(reverse("accounts:ui_switch"), {"ui_v2": "1"}, follow=True)
+    resp = client.post(
+        reverse("accounts:preferences"), {"text_size": "normal", "density": "normal"}, follow=True
+    )
     html = resp.content.decode()
-    assert "ui-alert--success" in html and "Estás usando el diseño nuevo" in html
+    assert "ui-alert--success" in html and "guardamos tus preferencias" in html
 
 
 @pytest.mark.django_db
 def test_paginas_principales_andan_con_el_esqueleto_nuevo(client, users_by_role):
     user = users_by_role[ADMIN]
-    UserPreference.objects.create(user=user, ui_v2=True)
     client.force_login(user)
     for item in navigation.all_items():
         resp = client.get(item.url)
@@ -411,7 +300,6 @@ def test_nunca_devuelve_lo_que_el_rol_no_puede_ver(client, users_by_role, datos_
 @pytest.mark.django_db
 def test_buscador_accesible_y_estados_vacios(client, users_by_role, datos_busqueda):
     user = users_by_role[VENTAS]
-    UserPreference.objects.create(user=user, ui_v2=True)
     client.force_login(user)
     html = client.get("/").content.decode()
     assert 'role="combobox"' in html and 'aria-controls="ui-search-list"' in html and 'role="listbox"' in html

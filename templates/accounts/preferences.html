@@ -8,10 +8,6 @@
   {% form_errors form %}
   <form method="post" class="ui-card" style="padding: 1.25rem">{% csrf_token %}
     <fieldset class="ui-field">
-      <legend class="ui-label">Diseño</legend>
-      <label style="display:flex; gap:.5rem; align-items:flex-start">{{ form.ui_v2 }}<span>Usar el diseño nuevo<br><span class="ui-help">{{ form.ui_v2.help_text }}</span></span></label>
-    </fieldset>
-    <fieldset class="ui-field">
       <legend class="ui-label">Alto contraste</legend>
       <label style="display:flex; gap:.5rem; align-items:flex-start">{{ form.high_contrast }}<span>Activar alto contraste<br><span class="ui-help">{{ form.high_contrast.help_text }}</span></span></label>
     </fieldset>
