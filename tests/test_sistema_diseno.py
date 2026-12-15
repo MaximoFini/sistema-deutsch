@@ -293,7 +293,6 @@ def test_favicon_fuente_y_logo_en_el_panel(admin_client, admin_user):
     html = admin_client.get("/").content.decode()
     assert "deutsch-isotipo.svg" in html and 'rel="icon"' in html
     assert "Source+Sans+3" in html and "display=optional" in html
-    admin_client.post(reverse("accounts:ui_switch"), {"ui_v2": "1"})
     html = admin_client.get("/").content.decode()
     assert "deutsch-logo-negativo.svg" in html and 'width="124" height="28"' in html
 

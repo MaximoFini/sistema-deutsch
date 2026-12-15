@@ -117,7 +117,6 @@ class UserPreference(models.Model):
         COMPACT = "compact", "Compacta (más filas en pantalla)"
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="ui_preference")
-    ui_v2 = models.BooleanField("usar el diseño nuevo", default=True)
     high_contrast = models.BooleanField("alto contraste", default=False)
     text_size = models.CharField(
         "tamaño de letra", max_length=10, choices=TextSize.choices, default=TextSize.NORMAL
@@ -136,12 +135,12 @@ class UserPreference(models.Model):
 
 
 DEFAULT_PREFERENCE = UserPreference(
-    ui_v2=True, high_contrast=False, text_size="normal", density="normal", shortcuts_enabled=True
+    high_contrast=False, text_size="normal", density="normal", shortcuts_enabled=True
 )
 
 
 SESSION_KEY = "ui_pref"
-PREF_FIELDS = ("ui_v2", "high_contrast", "text_size", "density", "whatsnew_seen", "shortcuts_enabled")
+PREF_FIELDS = ("high_contrast", "text_size", "density", "whatsnew_seen", "shortcuts_enabled")
 
 
 def preference_for(user, session=None) -> UserPreference:

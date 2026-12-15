@@ -8,6 +8,5 @@
     <li><strong>Pedidos:</strong> el botón destacado de cada pedido es el paso que sigue, y el límite de despacho se lee en horas.</li>
     <li><strong>Avisos:</strong> la campana cuenta solo lo crítico o lo que requiere atención.</li>
   </ul>
-  <p class="ui-help">Si algo no te sirve, volvé desde tu nombre › «Volver a la versión anterior».</p>
   <form method="post" action="{% url 'accounts:whatsnew_seen' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="ui-btn ui-btn--secondary">Entendido</button></form>
 </section>

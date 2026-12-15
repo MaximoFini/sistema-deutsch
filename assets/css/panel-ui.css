@@ -567,24 +567,53 @@
     padding: var(--ui-space-3) var(--ui-space-2);
     background: var(--ui-surface);
     border-right: 1px solid var(--ui-border);
+    display: flex;
+    flex-direction: column;
   }
-  .ui-navgroup + .ui-navgroup {
+  /* Pie de la barra lateral: queda siempre abajo a la izquierda, aunque el menú tenga scroll. */
+  .ui-sidebar__foot {
+    position: sticky;
+    bottom: calc(-1 * var(--ui-space-3));
+    margin-top: auto;
+    padding: var(--ui-space-2) 0 var(--ui-space-3);
+    background: var(--ui-surface);
+    border-top: 1px solid var(--ui-border);
+  }
+  .ui-sidebar__foot .ui-navitem {
+    width: 100%;
+    text-align: left;
+  }
+  /* Navegación al estilo del admin de Tiendanube: cada grupo es una fila con ícono; al abrirse, el
+     grupo se enmarca en un panel suave y sus pantallas quedan debajo, sangradas y sin ícono. */
+  .ui-navgroup,
+  .ui-navitem--solo {
     margin-top: var(--ui-space-1);
+  }
+  .ui-navgroup {
+    border-radius: 0.75rem;
+  }
+  .ui-navgroup[open] {
+    background: var(--ui-selected-soft);
+    padding-bottom: var(--ui-space-2);
   }
   .ui-navgroup > summary {
     list-style: none;
     display: flex;
     align-items: center;
     gap: var(--ui-space-2);
-    min-height: 2.25rem;
-    padding: 0 var(--ui-space-2);
-    border-radius: var(--brand-radius);
-    color: var(--ui-text-muted);
-    font-size: var(--ui-text-sm);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    min-height: 2.5rem;
+    padding: 0 var(--ui-space-3);
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    color: var(--ui-text);
+    font-size: var(--ui-text-base, 1rem);
+    font-weight: 600;
     cursor: pointer;
+  }
+  .ui-navgroup[open] > summary {
+    border-color: var(--ui-primary);
+    color: var(--ui-primary);
+    background: var(--ui-surface);
   }
   .ui-navgroup > summary::-webkit-details-marker {
     display: none;
@@ -596,27 +625,42 @@
   .ui-navgroup[open] > summary .ui-navgroup__chev {
     transform: rotate(180deg);
   }
-  .ui-navgroup > summary:hover {
-    background: var(--brand-gray-50);
+  .ui-navgroup:not([open]) > summary:hover {
+    background: var(--ui-selected-soft);
   }
   .ui-navitem {
     display: flex;
     align-items: center;
     gap: var(--ui-space-2);
     min-height: 2.5rem;
-    padding: 0 var(--ui-space-2) 0 var(--ui-space-3);
-    border-left: 3px solid transparent;
-    border-radius: 0 var(--brand-radius) var(--brand-radius) 0;
+    padding: 0 var(--ui-space-3);
+    border-radius: 0.75rem;
     color: var(--ui-text);
     text-decoration: none;
   }
   .ui-navitem:hover {
     background: var(--ui-selected-soft);
   }
-  .ui-navitem[aria-current="page"] {
+  /* Pantallas dentro de un grupo: sangradas bajo el ícono del grupo, sin ícono propio. */
+  .ui-navgroup > .ui-navitem {
+    min-height: 2.25rem;
+    margin: 0 var(--ui-space-1);
+    padding-left: calc(var(--ui-space-3) + 1.25em + var(--ui-space-2));
+    border-radius: var(--brand-radius);
+  }
+  .ui-navgroup > .ui-navitem > .ui-icon {
+    display: none;
+  }
+  .ui-navgroup > .ui-navitem:hover {
     background: var(--ui-selected);
-    border-left-color: var(--ui-primary);
+  }
+  .ui-navitem[aria-current="page"] {
+    color: var(--ui-primary);
     font-weight: 600;
+  }
+  .ui-navitem--solo[aria-current="page"] {
+    background: var(--ui-selected-soft);
+    border: 1px solid var(--ui-primary);
   }
   .ui-navitem .ui-count {
     margin-left: auto;
