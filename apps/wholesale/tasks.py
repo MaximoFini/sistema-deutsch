@@ -32,3 +32,12 @@ def payment_deadlines(timestamp: int):
     reminders = payments.send_reminders()
     result = payments.expire_orders()
     return {"reminders": reminders, **result}
+
+
+@app.periodic(cron="30 3 * * *")
+@app.task(queue="default", queueing_lock="store_purge_invitation_bodies")
+def purge_invitation_bodies(timestamp: int):
+    """Una vez por día: borra el enlace personal de los emails de invitación ya enviados o vencidos."""
+    from . import invitations
+
+    return {"purged": invitations.purge_sent_bodies()}

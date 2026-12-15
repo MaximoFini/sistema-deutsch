@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import DataError, transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -17,6 +17,11 @@ from apps.pricing.models import PriceList
 from . import payments, states
 from .models import Payment, SalesDocument, SalesLine, Shipment
 from .signals import order_invoice_changed, payment_confirmed, payment_reverted
+
+# Topes de una línea (los campos de la base son decimales de 14,2 y 12,3: más que esto da error de base).
+MAX_QUANTITY = Decimal("999999")
+MAX_UNIT_PRICE = Decimal("9999999999")
+MAX_AMOUNT = Decimal("999999999999")  # 10**12 - 1: lo que entra en un DecimalField(14, 2)
 
 # Canales cuyo cobro y facturación se editan a mano desde la ficha (M4; M8 suma la tienda mayorista).
 EDITABLE_CHANNELS = ("manual", "mayorista")
@@ -94,8 +99,18 @@ def find_or_create_customer(
     return customer
 
 
+def create_manual_order(**kwargs) -> SalesDocument:
+    """Crea el pedido manual. Un número que no entra en la base se informa como error claro (no un 500)."""
+    try:
+        return _create_manual_order(**kwargs)
+    except (ArithmeticError, DataError):
+        raise ManualOrderError(
+            "Alguna cantidad o precio es demasiado grande. Revisá los números del pedido."
+        ) from None
+
+
 @transaction.atomic
-def create_manual_order(
+def _create_manual_order(
     *,
     customer: Customer,
     lines: list[ManualLine],
@@ -119,6 +134,8 @@ def create_manual_order(
         raise ManualOrderError("Agregá al menos un producto.")
     if delivery not in DELIVERY_METHODS:
         raise ManualOrderError("Elegí la forma de entrega.")
+    if payment_method not in PAYMENT_METHODS:
+        raise ManualOrderError("Elegí un medio de cobro de la lista.")
     for ml in lines:
         _validate_line(ml)
     _check_max_discount(user, lines)
@@ -153,9 +170,11 @@ def create_manual_order(
             unit_price=Decimal(price),
         )
     doc.recalculate_totals(save=False)
+    if abs(Decimal(doc.total)) > MAX_AMOUNT:
+        raise ManualOrderError("El total del pedido es demasiado grande. Revisá cantidades y precios.")
     _set_invoice(doc, invoiced, invoice_number)
     doc.save()
-    Payment.objects.create(
+    payment = Payment.objects.create(
         document=doc,
         method=payment_method,
         amount=doc.total,
@@ -163,6 +182,8 @@ def create_manual_order(
         paid_at=timezone.now() if paid else None,
         external_reference="manual",
     )
+    if paid:  # RC-11: igual que `update_payment`, el pedido cobrado llega a tesorería
+        payment_confirmed.send(sender=Payment, payment=payment, document=doc, user=user)
     Shipment.objects.create(document=doc, method=delivery, address=address or None, status="pending")
     audit.record(
         user,
@@ -204,6 +225,8 @@ def _validate_line(ml: ManualLine) -> None:
         raise ManualOrderError(f"La cantidad de {sku} tiene que ser mayor a 0. Poné 1 o más.")
     if quantity != quantity.to_integral_value():
         raise ManualOrderError(f"La cantidad de {sku} tiene que ser un número entero (sin decimales).")
+    if quantity > MAX_QUANTITY:
+        raise ManualOrderError(f"La cantidad de {sku} no puede superar {MAX_QUANTITY:,.0f}.")
     if ml.unit_price is not None:
         try:
             price = Decimal(ml.unit_price)
@@ -213,6 +236,10 @@ def _validate_line(ml: ManualLine) -> None:
             raise ManualOrderError(f"Revisá el precio de {sku}: tiene que ser un número.")
         if price < 0:
             raise ManualOrderError(f"El precio de {sku} no puede ser negativo.")
+        if price > MAX_UNIT_PRICE:
+            raise ManualOrderError(f"El precio de {sku} es demasiado grande (máximo {MAX_UNIT_PRICE:,.0f}).")
+        if price * quantity > MAX_AMOUNT:
+            raise ManualOrderError(f"El total de la línea de {sku} es demasiado grande. Revisá cantidad y precio.")
 
 
 def _set_invoice(doc: SalesDocument, invoiced: bool, number: str) -> None:
@@ -244,12 +271,20 @@ def _require_manual(doc, user):
 @transaction.atomic
 def update_payment(doc: SalesDocument, *, paid: bool, method: str, user, request=None) -> None:
     _require_manual(doc, user)
+    allowed_methods = dict(PAYMENT_METHODS)
+    if doc.channel.code == "mayorista":
+        allowed_methods[Payment.Method.CURRENT_ACCOUNT] = "Cuenta corriente"
+    if method not in allowed_methods:
+        raise ManualOrderError("Elegí un medio de cobro de la lista.")
     if doc.channel.code == "mayorista" and doc.status == states.AWAITING_PAYMENT:
         raise ManualOrderError(
             "Este pedido espera la transferencia: confirmá el pago desde «Pago por transferencia»."
         )
     reference = doc.channel.code  # "manual" o "mayorista"
-    payment = doc.payments.filter(external_reference=reference).first()
+    # Un presupuesto convertido ya trae su cobro pendiente («presupuesto»): se reutiliza, no se crea otro.
+    payment = (
+        doc.payments.filter(external_reference__in=[reference, "presupuesto"]).order_by("pk").first()
+    )
     before = {
         "cobrado": bool(payment and payment.status == Payment.Status.CONFIRMED),
         "medio": getattr(payment, "method", ""),

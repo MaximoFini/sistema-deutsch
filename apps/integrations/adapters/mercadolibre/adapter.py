@@ -39,13 +39,15 @@ class MercadoLibreAdapter:
         siempre de la API con nuestro token, así que una notificación falsa no puede inyectar datos."""
         try:
             payload = json.loads(request.body or b"{}")
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # JSON inválido o bytes que no son UTF-8
+            return False
+        if not isinstance(payload, dict):
             return False
         if str(payload.get("application_id")) != str(settings.ML_APP_ID):
             return False
         try:
             seller = credentials.get(CHANNEL)["user_id"]
-        except credentials.CredentialsMissing:
+        except (credentials.CredentialsMissing, KeyError):
             return False
         return str(payload.get("user_id")) == str(seller)
 

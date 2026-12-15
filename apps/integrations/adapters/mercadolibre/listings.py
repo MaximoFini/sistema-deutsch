@@ -136,12 +136,14 @@ def import_all(client) -> dict:
     stats = {"listings": 0, "skipped_closed": 0, "errors": []}
     ids = list(client.scan_item_ids(client.user_id))
     seen = []
+    multiget_failed = False
     for start in range(0, len(ids), 20):
         chunk = ids[start : start + 20]
         for entry in client.get("/items", params={"ids": ",".join(chunk)}):
             item = entry.get("body") or {}
             if entry.get("code") != 200 or not item.get("id"):
                 stats["errors"].append({"id": item.get("id"), "error": f"multiget {entry.get('code')}"})
+                multiget_failed = True
                 continue
             if _too_old_closed(item):
                 stats["skipped_closed"] += 1
@@ -153,6 +155,21 @@ def import_all(client) -> dict:
             except Exception as exc:  # noqa: BLE001
                 logger.exception("Error importando la publicación ML %s", item.get("id"))
                 stats["errors"].append({"id": item.get("id"), "error": f"{type(exc).__name__}: {exc}"[:300]})
+    if not ids:
+        has_open = Listing.objects.filter(channel__code=CHANNEL).exclude(status="closed").exists()
+        if has_open:
+            # La lista vacía con publicaciones ya cargadas es casi seguro una respuesta defectuosa de ML:
+            # cerrar todo sería un desastre. No se cierra nada y la corrida queda con error.
+            stats["closed"] = 0
+            stats["errors"].append(
+                {"id": "scan", "error": "Mercado Libre devolvió cero publicaciones; no se cerró ninguna"}
+            )
+            return stats
+    if multiget_failed or stats["errors"]:
+        # Hubo publicaciones que no se pudieron leer: no se sabe si siguen abiertas, así que no se cierra nada.
+        stats["closed"] = 0
+        stats["closing_skipped"] = True
+        return stats
     stats["closed"] = (
         Listing.objects.filter(channel__code=CHANNEL)
         .exclude(external_id__in=seen)

@@ -28,6 +28,10 @@ from .models import (
 
 StockError = services.StockError
 
+MAX_QUANTITY = Decimal("999999")  # tope de una cantidad por producto en un ajuste o transferencia
+MAX_CSV_BYTES = 1_000_000  # un CSV de stock más grande que esto no es un archivo de ajuste razonable
+MAX_CSV_ROWS = 5000
+
 
 @dataclass
 class Line:
@@ -51,6 +55,8 @@ def _clean_quantity(sku: str, value) -> Decimal:
         raise StockError(f"La cantidad de {sku} no es un número.") from exc
     if not quantity.is_finite():
         raise StockError(f"La cantidad de {sku} no es un número.")
+    if abs(quantity) > MAX_QUANTITY:
+        raise StockError(f"La cantidad de {sku} es demasiado grande (máximo {MAX_QUANTITY:,.0f}).")
     return quantity
 
 
@@ -118,6 +124,12 @@ def transfer(
     doc = StockTransfer.objects.create(
         origin=origin, destination=destination, reference=reference, notes=notes, created_by=user
     )
+    # Dos transferencias a la vez no se traban entre sí: los saldos se bloquean siempre en el mismo orden.
+    list(
+        StockLevel.objects.select_for_update()
+        .filter(warehouse__in=[origin, destination], variant__in=[ln.variant for ln in lines])
+        .order_by("warehouse_id", "variant_id")
+    )
     summary = []
     for ln in lines:
         quantity = _clean_quantity(ln.variant.sku, ln.quantity)
@@ -174,10 +186,24 @@ def parse_csv(content: str | bytes, *, kind: str) -> list[PreviewRow]:
 
     `kind`: "adjust" (stock nuevo, no negativo), "modify" (suma o resta, con signo) o "transfer" (mayor a 0).
     """
-    text = content.decode("utf-8-sig") if isinstance(content, bytes) else content
+    if len(content) > MAX_CSV_BYTES:
+        raise StockError(f"El archivo es demasiado grande (máximo {MAX_CSV_BYTES // 1_000_000} MB).")
+    try:
+        text = content.decode("utf-8-sig") if isinstance(content, bytes) else content
+    except UnicodeDecodeError:
+        raise StockError("El archivo no se pudo leer: guardalo como CSV en UTF-8.") from None
+    if "\x00" in text:
+        raise StockError("El archivo tiene caracteres que no se pueden leer. Guardalo de nuevo como CSV.")
     sample = text[:2048]
     delimiter = ";" if sample.count(";") >= sample.count(",") else ","
-    rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    try:
+        rows = []
+        for row in csv.reader(io.StringIO(text), delimiter=delimiter):
+            rows.append(row)
+            if len(rows) > MAX_CSV_ROWS + 1:  # +1 por el encabezado
+                raise StockError(f"El archivo tiene demasiadas filas (máximo {MAX_CSV_ROWS}). Dividilo en partes.")
+    except csv.Error:
+        raise StockError("El archivo no tiene un formato de CSV válido.") from None
     if rows and rows[0] and rows[0][0].strip().lower() in ("sku", "codigo", "código"):
         rows = rows[1:]
     variants = {

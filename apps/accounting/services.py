@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import transaction
@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from apps.alerts import services as alerts
 from apps.audit import services as audit
+from apps.core.safe import MAX_MONEY
 
 from .models import (
     Account,
@@ -320,7 +321,17 @@ def create_manual_entry(
     debit = credit = Decimal(0)
     clean = []
     for account, d, c, center in lines:
-        d, c = _money(d or 0), _money(c or 0)
+        try:
+            d, c = Decimal(d or 0), Decimal(c or 0)
+        except (InvalidOperation, ValueError, TypeError):
+            raise AccountingError(f"La línea de {account} tiene un importe que no es un número.") from None
+        if not d.is_finite() or not c.is_finite():
+            raise AccountingError(f"La línea de {account} tiene un importe que no es un número.")
+        if d < 0 or c < 0:
+            raise AccountingError(f"La línea de {account} tiene un importe negativo: usá el otro lado del asiento.")
+        if d > MAX_MONEY or c > MAX_MONEY:
+            raise AccountingError(f"La línea de {account} tiene un importe demasiado grande.")
+        d, c = _money(d), _money(c)
         if (d > 0) == (c > 0):
             raise AccountingError(f"La línea de {account} tiene que tener solo debe o solo haber.")
         if not account.is_postable:

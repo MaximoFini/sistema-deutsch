@@ -29,6 +29,7 @@ from .constants import DOC_LABELS, PROVINCES, RUBROS, VAT_RATES
 from .forms import CategoryForm, PurchaseForm, SupplierForm, SupplierImportForm
 from .models import Purchase, PurchaseCategory, PurchaseLine, Supplier
 from .numbers import ArDecimalField as DecimalText
+from .numbers import csv_cell, pk_int
 from .numbers import parse_ar as parse_decimal
 from .services import LineInput, PurchaseError
 
@@ -62,7 +63,7 @@ def _csv_response(name: str, rows) -> HttpResponse:
     response.write("﻿")  # Excel abre bien los acentos
     writer = csv.writer(response, delimiter=";")
     for row in rows:
-        writer.writerow(row)
+        writer.writerow([csv_cell(v) for v in row])
     return response
 
 
@@ -244,7 +245,10 @@ class SupplierImportView(PanelPermissionRequiredMixin, View):
                 form = SupplierImportForm(request.POST, request.FILES)
                 if not form.is_valid():
                     return render(request, self.template, self.ctx(form=form), status=400)
-                text = suppliers.decode(form.cleaned_data["file"].read())
+                upload = form.cleaned_data["file"]
+                if upload.size > suppliers.MAX_BYTES:
+                    raise suppliers.SupplierImportError("El archivo pesa demasiado: dividilo en partes.")
+                text = suppliers.decode(upload.read(suppliers.MAX_BYTES + 1))
             rows = suppliers.parse(text)
             bad = [r for r in rows if not r.ok]
             if confirm and not bad:
@@ -276,8 +280,8 @@ class CategoryView(PanelPermissionRequiredMixin, View):
         return render(request, self.template, self.ctx())
 
     def post(self, request):
-        if request.POST.get("toggle", "").isdigit():
-            cat = get_object_or_404(PurchaseCategory, pk=int(request.POST["toggle"]))
+        if (toggle_id := pk_int(request.POST.get("toggle"))) is not None:
+            cat = get_object_or_404(PurchaseCategory, pk=toggle_id)
             cat.is_active = not cat.is_active
             cat.save(update_fields=["is_active"])
             audit.record(
@@ -330,13 +334,13 @@ class PurchaseListView(PanelPermissionRequiredMixin, ListView):
                 | Q(supplier__trade_name__icontains=f["q"])
                 | (Q(supplier__tax_id__icontains=_digits(f["q"])) if _digits(f["q"]) else Q(pk__in=[]))
             )
-        if f["proveedor"].isdigit():
-            qs = qs.filter(supplier_id=int(f["proveedor"]))
+        if (sid := pk_int(f["proveedor"])) is not None:
+            qs = qs.filter(supplier_id=sid)
         if f["estado"] in Purchase.Status.values:
             qs = qs.filter(status=f["estado"])
         desde, hasta = _date(f["desde"]), _date(f["hasta"])
-        if desde is None and f["periodo"].isdigit():
-            desde = timezone.localdate() - timedelta(days=int(f["periodo"]))
+        if desde is None and (days := pk_int(f["periodo"])) is not None and days <= 36500:
+            desde = timezone.localdate() - timedelta(days=days)
         if desde:
             qs = qs.filter(accounting_date__gte=desde)
         if hasta:
@@ -457,7 +461,11 @@ def parse_lines(post) -> list[LineInput]:
             continue
         variant = None
         if vid:
-            variant = Variant.objects.select_related("product").filter(pk=vid).first()
+            variant = (
+                Variant.objects.select_related("product").filter(pk=pk_int(vid)).first()
+                if pk_int(vid) is not None
+                else None
+            )
             if variant is None:
                 raise PurchaseError(
                     f"Línea {n}: el producto ya no está en el catálogo. Sacalo y buscalo de nuevo."
@@ -466,7 +474,9 @@ def parse_lines(post) -> list[LineInput]:
         if oline:
             from .models import PurchaseOrderLine
 
-            order_line = PurchaseOrderLine.objects.filter(pk=oline).first()
+            order_line = (
+                PurchaseOrderLine.objects.filter(pk=pk_int(oline)).first() if pk_int(oline) is not None else None
+            )
         lines.append(
             LineInput(
                 variant=variant, description=desc.strip(),
@@ -578,7 +588,7 @@ class PurchaseFormView(PanelPermissionRequiredMixin, View):
         supplier = None
         if form.is_bound:
             raw = form["supplier"].value()
-            supplier = Supplier.objects.filter(pk=raw).first() if str(raw or "").isdigit() else None
+            supplier = Supplier.objects.filter(pk=pk_int(raw)).first() if pk_int(raw) is not None else None
         elif self.purchase is not None:
             supplier = self.purchase.supplier
         type_map = {
@@ -613,7 +623,7 @@ class PurchaseFormView(PanelPermissionRequiredMixin, View):
                 request, self.template, self.context(form, lines=lines, iibb=iibb, mode=mode, limited=limited)
             )
         source = request.GET.get("copiar", "")
-        if source.isdigit() and (src := Purchase.objects.filter(pk=int(source)).first()):
+        if pk_int(source) is not None and (src := Purchase.objects.filter(pk=pk_int(source)).first()):
             form = PurchaseForm(initial=self.initial_from(src, duplicate=True))
             lines = self.lines_from(src)
             iibb = [{"jurisdiction": i.jurisdiction, "amount": _fmt(i.amount)} for i in src.iibb.all()]
@@ -625,10 +635,10 @@ class PurchaseFormView(PanelPermissionRequiredMixin, View):
             initial = {"issued_on": today, "accounting_date": today, "currency": "ARS", "exchange_rate": "1"}
             lines, iibb, mode = [], [], "amounts"
             sup = request.GET.get("proveedor", "")
-            if sup.isdigit():
-                initial["supplier"] = int(sup)
+            if pk_int(sup) is not None:
+                initial["supplier"] = pk_int(sup)
             oc = request.GET.get("oc", "")
-            if oc.isdigit() and (order := order_services_get(int(oc))):
+            if pk_int(oc) is not None and (order := order_services_get(pk_int(oc))):
                 pre = order_services.purchase_prefill(order)
                 initial.update(
                     supplier=pre["supplier"],
@@ -657,7 +667,7 @@ class PurchaseFormView(PanelPermissionRequiredMixin, View):
         form = PurchaseForm(post, request.FILES)
         mode = "lines" if post.get("mode") == "lines" else "amounts"
         lines_raw, iibb_raw = self.lines_from_post(post), self.iibb_from_post(post)
-        order = order_services_get(int(post["order_id"])) if post.get("order_id", "").isdigit() else None
+        order = order_services_get(pk_int(post.get("order_id"))) if pk_int(post.get("order_id")) is not None else None
         if limited:
             return self.save_limited(request, form, lines_raw, iibb_raw)
         action = post.get("accion", "guardar")
@@ -860,8 +870,8 @@ class HistoryView(PanelPermissionRequiredMixin, ListView):
                 | Q(variant__product__name__icontains=f["q"])
                 | Q(description__icontains=f["q"])
             )
-        if f["proveedor"].isdigit():
-            qs = qs.filter(purchase__supplier_id=int(f["proveedor"]))
+        if (sid := pk_int(f["proveedor"])) is not None:
+            qs = qs.filter(purchase__supplier_id=sid)
         if _date(f["desde"]):
             qs = qs.filter(purchase__accounting_date__gte=_date(f["desde"]))
         if _date(f["hasta"]):

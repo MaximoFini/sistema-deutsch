@@ -154,6 +154,8 @@ def find_issues() -> list[Issue]:
 def export_xlsx(issues: list[Issue], base_url: str = "") -> bytes:
     from openpyxl import Workbook
 
+    from apps.core.safe import csv_safe
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Calidad de datos"
@@ -162,11 +164,11 @@ def export_xlsx(issues: list[Issue], base_url: str = "") -> bytes:
         ws.append(
             [
                 "Crítico" if i.severity == CRITICAL else "Aviso",
-                i.title,
-                i.sku,
-                i.product,
-                i.detail,
-                base_url + i.url,
+                csv_safe(i.title),
+                csv_safe(i.sku),
+                csv_safe(i.product),
+                csv_safe(i.detail),
+                csv_safe(base_url + i.url),
             ]
         )
     buf = io.BytesIO()

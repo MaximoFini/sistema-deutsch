@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.core import sources
+from apps.core.safe import MAX_MONEY
 
 from .models import PriceList, PriceListItem, VariantCost, VariantPricing
 
@@ -89,6 +90,9 @@ def price_rounding() -> int:
 # ── Precios ──────────────────────────────────────────────────────────────────
 
 
+KEEP = object()  # «no tocar el precio promocional vigente»
+
+
 @transaction.atomic
 def set_price(
     price_list,
@@ -96,7 +100,7 @@ def set_price(
     price,
     vat_rate=21,
     valid_from=None,
-    promotional_price=None,
+    promotional_price=KEEP,
     user=None,
     reason="",
 ) -> PriceListItem | None:
@@ -104,6 +108,8 @@ def set_price(
     que cuelgan de esta lista en el mismo momento."""
     valid_from = valid_from or timezone.now()
     current = current_price(price_list, variant, at=valid_from)
+    if promotional_price is KEEP:  # cambiar el precio de lista no borra la promo vigente
+        promotional_price = current.promotional_price if current else None
     if (
         current
         and current.price == price
@@ -296,6 +302,10 @@ def mass_changes(variants, *, target, mode, value, price_list=None) -> list[Chan
     Un valor negativo descuenta. Sobre una lista automática no se permite: se recalcula sola.
     """
     value = Decimal(value)
+    if not value.is_finite() or abs(value) > MAX_MONEY:
+        raise ValueError("El valor no es válido.")
+    if mode == "percent" and not (Decimal(-100) < value <= Decimal(1000)):
+        raise ValueError("El porcentaje tiene que ser mayor a -100 y como mucho 1000.")
     if target == "price":
         if price_list is None:
             raise ValueError("Elegí la lista de precios.")
@@ -315,9 +325,27 @@ def mass_changes(variants, *, target, mode, value, price_list=None) -> list[Chan
             continue
         after = before * (1 + value / 100) if mode == "percent" else before + value
         after = max(Decimal(0), q2(after))
+        if after > MAX_MONEY:
+            raise ValueError(f"{variant.sku}: el nuevo valor supera el máximo permitido.")
         if after != before:
             changes.append(Change(variant, Decimal(before), after))
     return changes
+
+
+def changes_hash(changes, *, target, mode="", value="", price_list=None) -> str:
+    """Huella del cambio: la vista previa y la confirmación tienen que dar la misma, y sirve para no
+    aplicar dos veces el mismo aumento."""
+    import hashlib
+
+    parts = [target, str(mode), str(value), str(price_list.pk if price_list else "")]
+    parts += [f"{c.variant.pk}:{c.before}:{c.after}" for c in changes]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
+
+
+def cost_change_reprices(changes) -> int:
+    """Cuántas variantes con rentabilidad cargada van a cambiar también su precio al cambiar el costo."""
+    ids = [c.variant.pk for c in changes]
+    return VariantPricing.objects.filter(variant_id__in=ids, margin_pct__isnull=False).count()
 
 
 @transaction.atomic

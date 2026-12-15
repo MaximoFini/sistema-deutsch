@@ -11,6 +11,8 @@ from . import twofactor
 from .models import User
 
 PENDING_MAX_SECONDS = 15 * 60
+RESEND_KEY = "two_factor_resend_at"
+RESEND_COOLDOWN_SECONDS = 60
 
 
 def start(request, user, next_url: str = "") -> HttpResponseRedirect:
@@ -53,6 +55,11 @@ class TwoFactorView(View):
         if not user:
             return redirect("accounts:login")
         if request.POST.get("resend"):
+            now = timezone.now().timestamp()
+            if now - request.session.get(RESEND_KEY, 0) < RESEND_COOLDOWN_SECONDS:
+                messages.warning(request, "Esperá un minuto antes de pedir otro código.")
+                return redirect("accounts:two_factor")
+            request.session[RESEND_KEY] = now
             try:
                 twofactor.send_code(user)
                 messages.success(request, "Te mandamos un código nuevo.")

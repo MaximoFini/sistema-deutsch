@@ -1,0 +1,44 @@
+/* Pantallas de ingreso del panel (login, verificación, recuperar contraseña). Usa los tokens de marca. */
+.au-page{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--brand-white,#fff);color:var(--brand-ink,#231f20);font-family:"Source Sans 3",Calibri,system-ui,sans-serif}
+.au-brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:3rem 3.5rem;color:#fff;background:linear-gradient(155deg,#231f20 0%,#1b3a50 62%,#004f7c 100%);overflow:hidden}
+.au-brand::after{content:"";position:absolute;right:-9rem;bottom:-9rem;width:26rem;height:26rem;border-radius:50%;background:radial-gradient(circle,rgba(0,125,197,.45),rgba(0,125,197,0) 70%);pointer-events:none}
+.au-logo{height:2rem;width:auto}
+.au-pitch{max-width:28rem;position:relative;z-index:1}
+.au-pitch h2{font-size:2rem;line-height:1.15;font-weight:700;letter-spacing:-.01em;margin:0 0 1.25rem}
+.au-pitch ul{list-style:none;margin:0;padding:0;display:grid;gap:.9rem}
+.au-pitch li{display:flex;gap:.75rem;align-items:flex-start;font-size:1.05rem;line-height:1.4;color:#d8e6ef}
+.au-pitch li::before{content:"";flex:none;width:.55rem;height:.55rem;margin-top:.5rem;border-radius:50%;background:#7cc4ec}
+.au-foot{position:relative;z-index:1;font-size:.85rem;color:#9fb6c6}
+.au-main{display:flex;align-items:center;justify-content:center;padding:2.5rem 1.5rem}
+.au-card{width:100%;max-width:25rem}
+.au-card__logo{display:none;height:1.75rem;margin-bottom:2rem}
+.au-title{font-size:1.75rem;font-weight:700;letter-spacing:-.01em;margin:0 0 .35rem}
+.au-sub{margin:0 0 1.75rem;color:var(--brand-gray-600,#5b6670);font-size:1rem;line-height:1.45}
+.au-form{display:grid;gap:1.1rem}
+.au-field{display:grid;gap:.35rem}
+.au-label{font-size:.95rem;font-weight:600}
+.au-input{width:100%;box-sizing:border-box;border:1.5px solid var(--brand-gray-500,#7b858e);border-radius:.5rem;padding:.7rem .85rem;font:inherit;font-size:1.05rem;background:#fff;color:inherit}
+.au-input:focus{outline:3px solid var(--brand-water-300,#99cbe8);outline-offset:0;border-color:var(--brand-blue-text,#00659f)}
+.au-input[aria-invalid="true"]{border-color:#9b1c1c}
+.au-pw{position:relative}
+.au-pw .au-input{padding-right:5.2rem}
+.au-pw button{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--brand-blue-text,#00659f);font:inherit;font-weight:600;font-size:.9rem;padding:.4rem .6rem;border-radius:.35rem;cursor:pointer}
+.au-pw button:focus-visible{outline:3px solid var(--brand-water-300,#99cbe8)}
+.au-hint{font-size:.85rem;color:var(--brand-gray-600,#5b6670);margin:0}
+.au-caps{display:none;font-size:.85rem;color:#8a5a00;font-weight:600;margin:0}
+.au-caps.is-on{display:block}
+.au-error{font-size:.9rem;color:#9b1c1c;margin:0}
+.au-alert{display:flex;gap:.6rem;border:1px solid #e3b5b5;background:#fdf1f1;color:#7a1818;border-radius:.5rem;padding:.7rem .85rem;font-size:.95rem;line-height:1.4;margin:0 0 1.1rem}
+.au-alert--info{border-color:#99cbe8;background:#f4fafe;color:#004f7c}
+.au-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;width:100%;box-sizing:border-box;border:0;border-radius:.5rem;background:var(--brand-blue-text,#00659f);color:#fff;font:inherit;font-size:1.05rem;font-weight:700;padding:.8rem 1rem;cursor:pointer;text-decoration:none}
+.au-btn:hover{background:var(--brand-blue-dark,#004f7c)}
+.au-btn:focus-visible{outline:3px solid var(--brand-water-300,#99cbe8);outline-offset:2px}
+.au-btn[disabled]{opacity:.75;cursor:progress}
+.au-btn--ghost{background:transparent;color:var(--brand-blue-text,#00659f);border:1.5px solid var(--brand-gray-200,#e3e7ea)}
+.au-btn--ghost:hover{background:var(--brand-water-50,#f4fafe)}
+.au-links{margin-top:1.25rem;text-align:center;font-size:.95rem}
+.au-links a{color:var(--brand-blue-text,#00659f);font-weight:600}
+.au-help{margin-top:2rem;padding-top:1.25rem;border-top:1px solid var(--brand-gray-200,#e3e7ea);font-size:.85rem;color:var(--brand-gray-600,#5b6670);text-align:center}
+.au-env{display:inline-block;margin-bottom:1rem;padding:.15rem .55rem;border-radius:999px;background:#fff3cd;color:#664d03;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+@media (max-width:900px){.au-page{grid-template-columns:1fr}.au-brand{display:none}.au-card__logo{display:block}.au-main{align-items:flex-start;padding-top:3rem}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

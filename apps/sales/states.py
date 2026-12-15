@@ -73,6 +73,22 @@ class TransitionNotAllowed(Exception):
     pass
 
 
+MAX_TRACKING_CODE = 100
+MAX_TRACKING_URL = 300
+
+
+def _valid_tracking_url(url: str) -> bool:
+    from urllib.parse import urlsplit
+
+    if len(url) > MAX_TRACKING_URL:
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
 HISTORICAL_READ_ONLY = "Pedido histórico importado de TiendaQuick: solo lectura."
 
 
@@ -177,6 +193,14 @@ def change_status(
     """Cambia el estado. Devuelve True si cambió. Lanza TransitionNotAllowed si no se permite."""
     if to not in LABELS:
         raise TransitionNotAllowed("No reconocemos ese estado. Recargá la página y probá de nuevo.")
+    tracking_code, tracking_url = (tracking_code or "").strip(), (tracking_url or "").strip()
+    if len(tracking_code) > MAX_TRACKING_CODE:
+        raise TransitionNotAllowed(f"El código de seguimiento es demasiado largo (máximo {MAX_TRACKING_CODE}).")
+    if tracking_url and not _valid_tracking_url(tracking_url):
+        raise TransitionNotAllowed(
+            "El enlace de seguimiento tiene que empezar con http:// o https:// y no superar "
+            f"{MAX_TRACKING_URL} caracteres."
+        )
     with transaction.atomic():
         doc = SalesDocument.objects.select_for_update().select_related("channel").get(pk=doc.pk)
         if doc.is_historical:
@@ -186,10 +210,23 @@ def change_status(
         current = doc.status
         if current == to:
             return False
+        if system and current in FINAL and not (current == DELIVERED and to == CLAIM):
+            # El pedido se cerró mientras tanto (otra persona o el canal): el sistema no lo reabre.
+            # Única excepción: un reclamo sobre un pedido entregado.
+            return False
         if not system:
             if user is None or not user.has_perm("sales.change_order_status"):
                 raise TransitionNotAllowed("No tenés permiso para cambiar el estado de los pedidos.")
             if to not in allowed_transitions(doc, user):
+                if (
+                    to == CANCELLED
+                    and cancellable_here(doc)
+                    and CANCELLED in TRANSITIONS.get(current, set())
+                    and not user.has_perm("sales.cancel_manual_order")
+                ):
+                    raise TransitionNotAllowed(
+                        "No tenés permiso para cancelar pedidos. Pedile a un administrador que lo cancele."
+                    )
                 if to == CANCELLED and not cancellable_here(doc):
                     raise TransitionNotAllowed(
                         f"Los pedidos de {doc.channel.name} se cancelan en el canal; cancelalo ahí y el sistema lo refleja solo."

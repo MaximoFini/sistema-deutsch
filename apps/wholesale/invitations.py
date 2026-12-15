@@ -26,6 +26,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -48,12 +49,14 @@ BAD_EMAIL = "bad_email"
 BAD_DOCUMENT = "bad_document"
 DUP_EMAIL = "dup_email"
 DUP_CUIT = "dup_cuit"
+EMAIL_MISMATCH = "email_mismatch"
 REASONS = {
     NO_EMAIL: "Sin email cargado",
     BAD_EMAIL: "Email inválido",
     BAD_DOCUMENT: "CUIT o documento inválido",
     DUP_EMAIL: "Email repetido",
     DUP_CUIT: "CUIT repetido",
+    EMAIL_MISMATCH: "Excluido para revisión manual: el email no coincide con el del registro",
 }
 
 CREATE, LINK, EXISTING = "create", "link", "existing"
@@ -176,13 +179,25 @@ def plan() -> list[Decision]:
 
     # Contra lo que ya existe en la base (cuentas de tienda y usuarios).
     pending = [d for d in rows if d.action is None and not d.reason]
-    by_cuit = {a.cuit: a for a in CustomerAccount.objects.filter(cuit__in=[d.cuit for d in pending])}
+    by_cuit = {
+        a.cuit: a
+        for a in CustomerAccount.objects.select_related("user").filter(cuit__in=[d.cuit for d in pending])
+    }
     users = {email.lower() for email in User.objects.values_list("email", flat=True)}
     for d in pending:
         account = by_cuit.get(d.cuit)
         if account is not None:
             if account.customer_id is None:
-                d.action, d.account = LINK, account  # se registró sola con ese CUIT: se aprueba y vincula
+                # Se registró sola con ese CUIT. El CUIT es público: solo se vincula (y aprueba) sin
+                # mirar si el email del registro es el mismo que el del cliente cargado.
+                if accounts.emails_match(d.email, account.user.email):
+                    d.action, d.account = LINK, account
+                else:
+                    d.reason = EMAIL_MISMATCH
+                    d.detail = (
+                        f"Email del cliente cargado: {d.email} · email del registro: {account.user.email}. "
+                        "Revisalo y aprobalo a mano desde Clientes mayoristas."
+                    )
             else:
                 d.reason, d.detail = DUP_CUIT, "Ese CUIT ya tiene una cuenta de otro cliente"
         elif d.email in users:
@@ -351,6 +366,31 @@ def accounts_for(scope: str):
     S = Invitation.Status
     statuses = {"unsent": [S.UNSENT], "not_entered": [S.SENT, S.EXPIRED, S.BOUNCED]}[scope]
     return CustomerAccount.objects.filter(invitation__status__in=statuses)
+
+
+PURGED_BODY = "[Se borró el contenido de este email: llevaba un enlace personal que ya no sirve.]"
+
+
+def purge_sent_bodies(now=None) -> int:
+    """Borra el cuerpo (que lleva el enlace con el token) de los emails de invitación que ya no hacen falta.
+
+    Un email enviado o vencido en la cola, o cuyo enlace ya venció o se usó, no necesita guardar el token en
+    la base: si alguien leyera la tabla, no encontraría enlaces. Devuelve cuántos limpió.
+    """
+    now = now or timezone.now()
+    dead_links = Invitation.objects.filter(last_email__isnull=False).filter(
+        Q(status=Invitation.Status.ACCEPTED) | Q(expires_at__lte=now)
+    )
+    return (
+        OutboundEmail.objects.filter(template_code="invitation")
+        .exclude(status=OutboundEmail.Status.PENDING)  # lo pendiente todavía se tiene que poder mandar
+        .filter(
+            Q(status__in=[OutboundEmail.Status.SENT, OutboundEmail.Status.EXPIRED])
+            | Q(pk__in=dead_links.values("last_email_id"))
+        )
+        .exclude(body_text=PURGED_BODY)
+        .update(body_text=PURGED_BODY, body_html="", updated_at=now)
+    )
 
 
 def mask_token(text: str) -> str:

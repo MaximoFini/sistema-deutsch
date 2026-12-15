@@ -23,6 +23,7 @@ from django.utils import timezone
 from apps.audit import services as audit
 from apps.core import sources
 from apps.core.company import get_company
+from apps.core.safe import MAX_MONEY, MAX_QUANTITY
 from apps.inventory import services as inventory
 from apps.inventory.models import StockLevel, StockMovement
 from apps.pricing import services as pricing
@@ -238,6 +239,10 @@ def _validate(*, supplier, fields, lines, iibb, warehouse, computed, instance=No
         errors.append("El descuento global no puede ser mayor que los importes.")
     if computed["total"] <= 0:
         errors.append("El importe debe ser mayor a 0.")
+    if any(abs(Decimal(v or 0)) > MAX_MONEY for v in (*computed.values(),) if isinstance(v, (int, Decimal))):
+        errors.append("Algún importe o el total supera el máximo permitido.")
+    if rate is not None and Decimal(rate) > Decimal("9999999999"):
+        errors.append("El tipo de cambio es demasiado grande.")
     entered = fields.get("vat_amount")
     if entered not in (None, "") and not calc.vat_is_acceptable(entered, computed["proposed_vat"]):
         if computed["proposed_vat"] == 0:
@@ -258,6 +263,10 @@ def _validate(*, supplier, fields, lines, iibb, warehouse, computed, instance=No
                 errors.append(f"Línea {i}: la cantidad tiene que ser mayor a 0.")
             if line.unit_cost < 0:
                 errors.append(f"Línea {i}: el costo no puede ser negativo.")
+            if line.quantity > MAX_QUANTITY:
+                errors.append(f"Línea {i}: la cantidad es demasiado grande.")
+            if line.unit_cost > MAX_MONEY:
+                errors.append(f"Línea {i}: el costo es demasiado grande.")
             for label, value in (
                 ("la bonificación", line.bonus_pct),
                 ("D1", line.discount_1),

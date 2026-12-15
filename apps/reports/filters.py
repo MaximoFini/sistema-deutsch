@@ -10,6 +10,7 @@ from django.utils import timezone
 
 TZ = ZoneInfo(settings.TIME_ZONE)
 MAX_DAYS = 730  # 2 años
+HISTORY_YEARS = 10  # no se mira más atrás de 10 años ni más allá de un año adelante
 
 PRESETS = {
     "hoy": "Hoy",
@@ -97,6 +98,16 @@ def _parse_date(value: str | None) -> date | None:
         return None
 
 
+def _bounds(today: date) -> tuple[date, date]:
+    """Rango razonable de fechas: evita años 0001 o 9999 que desbordan las cuentas con fechas."""
+    try:
+        floor = today.replace(year=today.year - HISTORY_YEARS)
+    except ValueError:  # 29 de febrero
+        floor = today.replace(year=today.year - HISTORY_YEARS, day=28)
+    ceiling = today + timedelta(days=366)
+    return floor, ceiling
+
+
 def preset_range(preset: str, today: date) -> tuple[date, date]:
     if preset == "hoy":
         return today, today
@@ -127,6 +138,11 @@ def from_request(get, today: date | None = None) -> Filters:
         return Filters(start, end, channel, preset, warnings)
 
     start, end = _parse_date(get.get("desde")), _parse_date(get.get("hasta"))
+    floor, ceiling = _bounds(today)
+    if (start and not floor <= start <= ceiling) or (end and not floor <= end <= ceiling):
+        warnings.append("Las fechas están fuera de rango (hasta 10 años atrás y 1 año adelante): se ajustaron.")
+        start = min(max(start, floor), ceiling) if start else None
+        end = min(max(end, floor), ceiling) if end else None
     if start is None and end is None:
         warnings.append("Las fechas no son válidas: se muestran los últimos 30 días.")
         start, end = preset_range(DEFAULT_PRESET, today)

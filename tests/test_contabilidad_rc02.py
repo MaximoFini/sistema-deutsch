@@ -486,7 +486,9 @@ def test_roles_screen_saves_and_pending_screen_reprocesses(admin_client):
     admin_client.post(reverse("accounting:roles"), {f"role_{role.pk}": Account.objects.get(code="5.1").pk})
     role.refresh_from_db()
     assert role.account.code == "5.1"
-    admin_client.post(reverse("accounting:pending"))
+    admin_client.post(reverse("accounting:pending"))  # sin tildar nada no reprocesa
+    assert not JournalEntry.objects.filter(source_key="scr:1").exists()
+    admin_client.post(reverse("accounting:pending"), {"all": "1"})
     assert JournalEntry.objects.filter(source_key="scr:1").exists()
 
 

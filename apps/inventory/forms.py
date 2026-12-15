@@ -13,6 +13,10 @@ class WarehouseForm(forms.ModelForm):
 
     def clean_is_default(self):
         value = self.cleaned_data["is_default"]
+        if value and self.instance.pk and not self.instance.is_active:
+            raise forms.ValidationError(
+                "Un depósito inactivo no puede ser el de reservas: activalo primero o elegí otro."
+            )
         if not value and self.instance.pk and self.instance.is_default:
             raise forms.ValidationError("Para cambiar el depósito de reservas, marcá otro como por defecto.")
         return value
@@ -28,6 +32,20 @@ class _LinesMixin(forms.Form):
     csv_file = forms.FileField(label="o subir un archivo CSV", required=False)
     reference = forms.CharField(label="Referencia", max_length=100, required=False)
     notes = forms.CharField(label="Observaciones", max_length=255, required=False)
+
+    MAX_UPLOAD_BYTES = 1_000_000
+
+    def clean_csv_file(self):
+        upload = self.cleaned_data.get("csv_file")
+        if upload and upload.size > self.MAX_UPLOAD_BYTES:
+            raise forms.ValidationError("El archivo es demasiado grande (máximo 1 MB).")
+        return upload
+
+    def clean_lines(self):
+        text = self.cleaned_data.get("lines", "")
+        if len(text) > self.MAX_UPLOAD_BYTES:
+            raise forms.ValidationError("El texto es demasiado largo (máximo 1 MB).")
+        return text
 
     def content(self) -> str:
         upload = self.cleaned_data.get("csv_file")

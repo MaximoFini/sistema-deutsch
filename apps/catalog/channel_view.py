@@ -123,6 +123,8 @@ def build_rows(variants) -> list[ChannelRow]:
 def export_xlsx(rows: list[ChannelRow]) -> bytes:
     from openpyxl import Workbook
 
+    from apps.core.safe import csv_safe
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Stock y precios"
@@ -146,11 +148,11 @@ def export_xlsx(rows: list[ChannelRow]) -> bytes:
         diffs = (["stock"] if r.stock_diff else []) + [f"precio {c}" for c in sorted(r.price_diff)]
         ws.append(
             [
-                r.variant.sku,
-                r.variant.product.name,
+                csv_safe(r.variant.sku),
+                csv_safe(r.variant.product.name),
                 *[r.stock[c] for c in STOCK_COLUMNS],
                 *[float(r.price[c]) if r.price[c] is not None else None for c in PRICE_COLUMNS],
-                ", ".join(diffs),
+                csv_safe(", ".join(diffs)),
             ]
         )
     buf = io.BytesIO()

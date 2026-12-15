@@ -24,6 +24,7 @@
       <div class="ui-kpi"><dt class="ui-kpi__label">Procesados en 24 h</dt><dd class="ui-kpi__value">{{ card.counts.done_24h }}</dd></div>
     </dl>
     <p class="ui-small">Última sincronización correcta: {% if card.last_ok %}{{ card.last_ok.started_at|date:"d/m/Y H:i" }} ({{ card.last_ok.started_at|timesince }}){% else %}nunca{% endif %}</p>
+    {% if card.last_partial %}<p class="ui-small"><strong>Última sincronización con errores</strong> ({{ card.last_partial.started_at|date:"d/m H:i" }}): {{ card.partial_errors }} elemento{{ card.partial_errors|pluralize }} con error (no se importó). Se reintenta solo en la próxima vuelta.</p>{% endif %}
     {% if card.last_failed %}<p class="ui-small">Falló la última sincronización ({{ card.last_failed.started_at|date:"d/m H:i" }}): {{ card.last_failed.error|friendly_error }}</p>{% endif %}
     <p class="ui-small">Credenciales: {% if card.has_credential %}cargadas{% if card.credential_expires %}, vencen {{ card.credential_expires|date:"d/m/Y H:i" }}{% endif %}{% else %}no cargadas{% endif %}</p>
     <p class="ui-small">{% with s=card.switches.stock %}Escritura de stock: <strong>{% if s.enabled %}encendida{% else %}apagada{% endif %}</strong>{% endwith %} · {% with s=card.switches.price %}Escritura de precio: <strong>{% if s.enabled %}encendida{% else %}apagada{% endif %}</strong>{% endwith %}</p>
@@ -39,7 +40,7 @@
         <p class="ui-small">Tienda <strong>{{ tn.store_id }}</strong> conectada · permisos: {{ tn.scope|default:"—" }}</p>
         <p class="ui-small">Entrada de pedidos: {% if tn.mode == "webhooks" %}webhooks en tiempo real + conciliación{% else %}consulta cada {{ tn.every }} min (sin servidor público){% endif %}</p>
       {% elif not tn.configured %}
-        <p class="ui-small">La app de Tiendanube todavía no está configurada en el sistema. Avisale a Kei Software.</p>
+        <p class="ui-small">La app de Tiendanube todavía no está configurada en el sistema. Falta configurar: {{ tn.missing|join:", " }}. Avisale a Kei Software.</p>
       {% else %}
         <p class="ui-small">Todavía no está conectada.</p>
       {% endif %}
@@ -60,7 +61,7 @@
         <p class="ui-small">Vendedor <strong>{{ ml.user_id }}</strong> conectado · el token vence {{ ml.expires_at|date:"d/m H:i" }} (se renueva solo)</p>
         <p class="ui-small">Entrada: consulta cada {{ ml.every }} min hasta tener servidor · etiquetas en {{ ml.label_format|upper }}</p>
       {% elif not ml.configured %}
-        <p class="ui-small">La app de Mercado Libre todavía no está configurada en el sistema. Avisale a Kei Software.</p>
+        <p class="ui-small">La app de Mercado Libre todavía no está configurada en el sistema. Falta configurar: {{ ml.missing|join:", " }}. Avisale a Kei Software.</p>
       {% else %}
         <p class="ui-small">Todavía no está conectada. La autorización la hace el dueño de la cuenta de Deutsch.</p>
       {% endif %}

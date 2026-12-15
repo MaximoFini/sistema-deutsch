@@ -133,6 +133,7 @@ class SyncRun(models.Model):
     class Status(models.TextChoices):
         RUNNING = "running", "En curso"
         OK = "ok", "OK"
+        PARTIAL = "partial", "OK con errores"  # terminó, pero algún ítem falló: no mueve la ventana `since`
         ERROR = "error", "Error"
 
     channel = models.ForeignKey(Channel, on_delete=models.PROTECT, related_name="sync_runs")

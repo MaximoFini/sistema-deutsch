@@ -15,6 +15,7 @@ from django.views import View
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit import services as audit
+from apps.core.safe import to_int
 from apps.integrations.models import Channel
 from apps.sales import states
 from apps.sales.models import SalesDocument, Shipment
@@ -44,14 +45,14 @@ def _soon():
     return timezone.now() + timedelta(hours=2)
 
 
+def _pk(value) -> int | None:
+    """Id de un formulario: solo dígitos ASCII y que quepa en un entero de la base (nunca un 500)."""
+    number = to_int(value)
+    return number if number is not None and number < 2**31 else None
+
+
 def _ids(request) -> list[int]:
-    out = []
-    for raw in request.POST.getlist("doc"):
-        try:
-            out.append(int(raw))
-        except (TypeError, ValueError):
-            continue
-    return out
+    return [n for n in (_pk(raw) for raw in request.POST.getlist("doc")) if n is not None]
 
 
 def _safe_next(value) -> str:
@@ -409,14 +410,13 @@ class DispatchView(PanelPermissionRequiredMixin, View):
         tracking = {}
         cash = set()
         for raw in request.POST.getlist("cash"):
-            if raw.isdigit():
-                cash.add(int(raw))
+            if (number := _pk(raw)) is not None:
+                cash.add(number)
         for key, value in request.POST.items():
             if key.startswith("tracking_") and value.strip():
-                try:
-                    tracking[int(key.removeprefix("tracking_"))] = value.strip()
-                except ValueError:
-                    continue
+                number = _pk(key.removeprefix("tracking_"))
+                if number is not None:
+                    tracking[number] = value.strip()
         try:
             result = dispatch.advance(
                 ids, action, user=request.user, request=request, tracking=tracking, cash_collected=cash
@@ -511,7 +511,7 @@ class CarrierListView(PanelPermissionRequiredMixin, View):
                 )
                 messages.success(request, f"Se agregó «{name}».")
         elif op == "toggle":
-            carrier = get_object_or_404(Carrier, pk=request.POST.get("id") or 0)
+            carrier = get_object_or_404(Carrier, pk=_pk(request.POST.get("id")) or 0)
             carrier.is_active = not carrier.is_active
             carrier.save(update_fields=["is_active", "updated_at"])
             accion = "reactivado" if carrier.is_active else "dado de baja"

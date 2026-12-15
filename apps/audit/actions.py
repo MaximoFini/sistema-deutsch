@@ -6,6 +6,10 @@ El texto es lo que ve el administrador en la pantalla de Auditoría.
 ACTIONS: dict[str, str] = {
     # M0 · usuarios y sistema
     "user.created": "Usuario creado",
+    "platform.kei_user_created": "Super administrador KEI creado",
+    "platform.access_link_generated": "Enlace de acceso generado para un usuario",
+    "platform.invitation_sent": "Invitación por email reenviada",
+    "platform.analyze": "Estadísticas de la base de datos actualizadas",
     "user.updated": "Usuario editado",
     "user.deactivated": "Usuario desactivado",
     "user.reactivated": "Usuario reactivado",

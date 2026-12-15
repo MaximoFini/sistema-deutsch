@@ -1,12 +1,27 @@
 {% extends "accounts/_auth_base.html" %}
 {% block title %}Ingresar · Sistema Deutsch{% endblock %}
 {% block auth %}
-<form method="post" class="space-y-4">{% csrf_token %}
-  {% if form.non_field_errors %}<p class="text-sm text-red-700">Email o contraseña incorrectos.</p>{% endif %}
-  {% with field=form.username %}{% include "accounts/_field.html" %}{% endwith %}
-  {% with field=form.password %}{% include "accounts/_field.html" %}{% endwith %}
+<h1 class="au-title">Ingresá a tu cuenta</h1>
+<p class="au-sub">Usá el email y la contraseña de tu usuario del sistema.</p>
+{% if form.non_field_errors %}<p class="au-alert" role="alert">El email o la contraseña no son correctos. Revisalos y probá de nuevo.</p>{% endif %}
+<form method="post" class="au-form" data-auth-form novalidate>{% csrf_token %}
+  {% with field=form.username autocomplete="username" autofocus=True %}{% include "accounts/_field.html" %}{% endwith %}
+  {% with field=form.password autocomplete="current-password" password=True %}{% include "accounts/_field.html" %}{% endwith %}
+  <p class="au-caps" data-caps role="status">Tenés las mayúsculas activadas.</p>
   <input type="hidden" name="next" value="{{ next }}">
-  <button class="w-full rounded bg-stone-900 px-3 py-2 text-white hover:bg-stone-700">Ingresar</button>
+  <button class="au-btn" data-submit data-busy="Ingresando…">Ingresar</button>
 </form>
-<a href="{% url 'accounts:password_reset' %}" class="mt-4 block text-center text-sm text-stone-600 underline">Olvidé mi contraseña</a>
+<p class="au-links"><a href="{% url 'accounts:password_reset' %}">Olvidé mi contraseña</a></p>
+<script>
+(function(){
+  var f=document.querySelector('[data-auth-form]'); if(!f) return;
+  f.querySelectorAll('[data-toggle-password]').forEach(function(b){
+    b.addEventListener('click',function(){var i=document.getElementById(b.dataset.togglePassword);var show=i.type==='password';i.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',show);});
+  });
+  var caps=f.querySelector('[data-caps]');
+  f.addEventListener('keyup',function(e){if(caps&&e.getModifierState){caps.classList.toggle('is-on',e.getModifierState('CapsLock'));}});
+  f.addEventListener('submit',function(){var s=f.querySelector('[data-submit]');if(s){s.disabled=true;s.textContent=s.dataset.busy;}});
+  window.addEventListener('pageshow',function(){var s=f.querySelector('[data-submit]');if(s){s.disabled=false;s.textContent='Ingresar';}});
+})();
+</script>
 {% endblock %}

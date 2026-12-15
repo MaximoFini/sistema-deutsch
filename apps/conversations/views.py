@@ -16,6 +16,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
 
@@ -36,6 +37,7 @@ DUPLICATE_WINDOW = timedelta(minutes=2)
 DISCONNECTED = "Mercado Libre está desconectado: las respuestas no se pueden enviar. Hay que reconectarlo desde Integraciones."
 QUESTION_MAX = 2000
 CLOSED_CLAIM_DAYS = 90
+INLINE_ATTACHMENT_TYPES = {"application/pdf", "image/jpeg", "image/jpg", "image/png"}
 
 
 def _querystring(request) -> str:
@@ -198,7 +200,12 @@ class QuestionDetailView(PanelPermissionRequiredMixin, View):
         except Exception as exc:  # noqa: BLE001 — token, red, etc.: mensaje claro, sin 500
             logger.exception("Error respondiendo la pregunta %s", question.pk)
             question.refresh_from_db()
-            return self._render(request, question, text=text, error=friendly(exc))
+            return self._render(
+                request,
+                question,
+                text=text,
+                error=f"No se pudo enviar la respuesta. {friendly(exc)} Lo que escribiste quedó guardado.",
+            )
         messages.success(request, "Respuesta enviada a Mercado Libre.")
         following = inbox.next_unanswered(after=question)
         if following is not None:
@@ -443,10 +450,13 @@ class AttachmentView(PanelPermissionRequiredMixin, View):
             logger.warning("No se pudo bajar el adjunto %s", filename, exc_info=True)
             messages.error(request, f"No se pudo abrir el adjunto. {friendly(exc)}")
             return redirect("ml:thread", thread_key=thread_key)
-        out = HttpResponse(
-            response.content, content_type=response.headers.get("content-type", "application/octet-stream")
-        )
-        out["Content-Disposition"] = 'inline; filename="{}"'.format(filename.replace('"', ""))
+        content_type = (response.headers.get("content-type") or "application/octet-stream").split(";")[0].strip().lower()
+        # Un adjunto es contenido de un comprador: solo PDF y fotos se muestran en el navegador; cualquier otra
+        # cosa (HTML, SVG, etc.) se descarga, así no puede ejecutar nada en el dominio del sistema.
+        inline = content_type in INLINE_ATTACHMENT_TYPES
+        out = HttpResponse(response.content, content_type=content_type if inline else "application/octet-stream")
+        out["Content-Disposition"] = content_disposition_header(not inline, filename)
+        out["X-Content-Type-Options"] = "nosniff"
         return out
 
 

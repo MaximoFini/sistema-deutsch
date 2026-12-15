@@ -41,20 +41,26 @@ class ChannelClient:
             base_url=base_url, headers=headers or {}, timeout=timeout, transport=transport
         )
 
-    def request(self, method: str, url: str, **kwargs) -> httpx.Response:
+    def request(self, method: str, url: str, *, retry: bool | None = None, **kwargs) -> httpx.Response:
+        """`retry=None`: los POST (envío de mensajes, respuestas) NO se reintentan ante error de red ni 5xx,
+        porque pudieron haber llegado y reintentar duplicaría el mensaje. Un POST solo se reintenta ante
+        429 (el canal lo rechazó sin procesarlo). El resto de los métodos reintenta como siempre."""
+        if retry is None:
+            retry = method.upper() != "POST"
         attempt = 0
         while True:
             ratelimit.acquire(self.rate_key, sleep=self.sleep)
             try:
                 response = self._client.request(method, url, **kwargs)
             except httpx.TransportError as exc:
-                if attempt >= self.max_retries:
+                if not retry or attempt >= self.max_retries:
                     raise ChannelHTTPError(f"{method} {mask_text(url)}: {exc}") from exc
                 self._wait(attempt, None)
                 attempt += 1
                 continue
             logger.info("%s %s -> %s", method, mask_text(str(response.request.url)), response.status_code)
-            if response.status_code in RETRY_STATUS and attempt < self.max_retries:
+            retryable = response.status_code in RETRY_STATUS and (retry or response.status_code == 429)
+            if retryable and attempt < self.max_retries:
                 self._wait(attempt, response)
                 attempt += 1
                 continue

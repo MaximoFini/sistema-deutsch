@@ -23,3 +23,23 @@ STORAGES = {
 # HSTS solo para el subdominio del panel: no se fuerza a todo deutsch.com.ar (la tienda TN y otros
 # servicios del dominio no los controlamos), por eso no hay includeSubDomains ni preload.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
+# El healthcheck del contenedor entra por http://localhost sin pasar por Caddy: sin esta excepción
+# SECURE_SSL_REDIRECT lo redirige a https y el contenedor figura como caído. (Además el compose manda
+# X-Forwarded-Proto: https.)
+SECURE_REDIRECT_EXEMPT = [r"^health/$"]
+
+# IP real del cliente detrás de Caddy. Caddy agrega la IP que ve al final de X-Forwarded-For, así que con
+# UN proxy propio delante la última entrada es la confiable (las anteriores las puede escribir el cliente).
+# Sin esto, REMOTE_ADDR es siempre la del proxy: todos los clientes comparten el mismo contador de
+# intentos de django-axes y de los topes de registro/recuperación (uno bloquea a todos), o, si se
+# confiara a ciegas en el header, cualquiera podría esquivar los bloqueos cambiando X-Forwarded-For.
+# Si se agrega otro proxy (por ejemplo Cloudflare), subir TRUSTED_PROXY_COUNT y AXES_IPWARE_PROXY_COUNT.
+TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=1)
+AXES_IPWARE_PROXY_COUNT = env.int("AXES_IPWARE_PROXY_COUNT", default=1)
+AXES_IPWARE_META_PRECEDENCE_ORDER = tuple(
+    env.list("AXES_IPWARE_META_PRECEDENCE_ORDER", default=["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"])
+)
+
+# Content-Security-Policy: Django 5.2 no la trae; se manda en modo solo-reporte desde el Caddyfile
+# (deploy/Caddyfile), así no rompe nada mientras se afina. Ver ahí la política y por qué usa 'unsafe-inline'.

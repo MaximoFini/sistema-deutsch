@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from django.contrib import messages
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
@@ -51,9 +52,10 @@ class WarehouseFormView(PanelPermissionRequiredMixin, FormView):
         from apps.audit import services as audit
 
         existed = form.instance.pk is not None
-        warehouse = form.save()
-        if warehouse.is_default:  # un solo depósito de reservas
-            Warehouse.objects.exclude(pk=warehouse.pk).filter(is_default=True).update(is_default=False)
+        with transaction.atomic():
+            warehouse = form.save()
+            if warehouse.is_default:  # un solo depósito de reservas, cambiado todo junto o nada
+                Warehouse.objects.exclude(pk=warehouse.pk).filter(is_default=True).update(is_default=False)
         audit.record(
             self.request.user, "warehouse.updated", warehouse, request=self.request,
             after={"creado": not existed, "nombre": warehouse.name, "por_defecto": warehouse.is_default},

@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.views.generic import ListView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
+from apps.core.safe import to_int
 
 from .actions import ACTIONS
 from .models import AuditLog
@@ -25,8 +26,8 @@ class AuditLogListView(PanelPermissionRequiredMixin, ListView):
     def get_queryset(self):
         qs = AuditLog.objects.select_related("actor")
         params = self.request.GET
-        if params.get("user"):
-            qs = qs.filter(actor_id=params["user"])
+        if (user_id := to_int(params.get("user"))) is not None and user_id < 2**31:
+            qs = qs.filter(actor_id=user_id)
         if params.get("action"):
             qs = qs.filter(action=params["action"])
         tz = timezone.get_current_timezone()

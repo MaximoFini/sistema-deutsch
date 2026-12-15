@@ -454,7 +454,9 @@ def test_t4_rate_limit_per_ip(client, settings):
 
 def test_t4_approve_links_existing_customer(admin_user):
     data = registration_data()
-    existing = Customer.objects.create(legal_name="Natatorio (manual)", tax_id=data["cuit"], phone="")
+    existing = Customer.objects.create(
+        legal_name="Natatorio (manual)", tax_id=data["cuit"], phone="", email=data["email"]
+    )
     account = accounts.register(data=data, password=PASSWORD)
     customer = accounts.approve(account, user=admin_user)
     assert customer.pk == existing.pk and Customer.objects.filter(tax_id=data["cuit"]).count() == 1

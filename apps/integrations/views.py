@@ -21,6 +21,15 @@ from .models import Channel, ChannelCredential, ChannelWriteSwitch, InboundEvent
 
 logger = logging.getLogger(__name__)
 
+TN_REQUIRED_SETTINGS = ("TN_APP_ID", "TN_CLIENT_SECRET")
+ML_REQUIRED_SETTINGS = ("ML_APP_ID", "ML_CLIENT_SECRET", "ML_REDIRECT_URI")
+
+
+def missing_settings(names) -> list[str]:
+    """Nombres (nunca valores) de las variables de entorno que faltan configurar."""
+    return [name for name in names if not str(getattr(settings, name, "") or "").strip()]
+
+
 STORED_HEADERS = ("content-type", "user-agent", "x-linkedstore-hmac-sha256", "x-request-id")
 
 
@@ -40,8 +49,10 @@ class WebhookView(View):
             return HttpResponseForbidden()
         try:
             payload = json.loads(request.body or b"{}")
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # JSONDecodeError y UnicodeDecodeError son ValueError
             return HttpResponseBadRequest("JSON inválido")
+        if not isinstance(payload, dict):
+            return HttpResponseBadRequest("El aviso tiene que ser un objeto JSON")
         headers = {k.lower(): v for k, v in request.headers.items() if k.lower() in STORED_HEADERS}
         services.receive_event(
             channel_code,
@@ -73,6 +84,13 @@ class IntegrationStatusView(PanelPermissionRequiredMixin, TemplateView):
             if last_ok is not None:
                 last_failed = last_failed.filter(started_at__gt=last_ok.started_at)
             last_failed = last_failed.first()
+            # Corrida terminada con errores por ítem (p. ej. pedidos que no se pudieron importar), posterior
+            # a la última OK: no mueve la ventana, así que lo que falló se reintenta en la próxima.
+            last_partial = SyncRun.objects.filter(channel=channel, status=SyncRun.Status.PARTIAL)
+            if last_ok is not None:
+                last_partial = last_partial.filter(started_at__gt=last_ok.started_at)
+            last_partial = last_partial.first()
+            partial_errors = len((last_partial.stats or {}).get("errors") or []) if last_partial else 0
             stale = bool(
                 channel.code in (Channel.TIENDANUBE, Channel.MERCADOLIBRE)
                 and registry.get(channel.code)
@@ -86,6 +104,8 @@ class IntegrationStatusView(PanelPermissionRequiredMixin, TemplateView):
                     "counts": counts,
                     "last_ok": last_ok,
                     "last_failed": last_failed,
+                    "last_partial": last_partial,
+                    "partial_errors": partial_errors,
                     "stale": stale,
                     "errors": InboundEvent.objects.filter(channel=channel, status="failed")
                     .exclude(last_error="")
@@ -106,8 +126,10 @@ class IntegrationStatusView(PanelPermissionRequiredMixin, TemplateView):
 
         from . import credentials
 
+        missing = missing_settings(ML_REQUIRED_SETTINGS)
         info = {
-            "configured": bool(settings.ML_APP_ID and settings.ML_REDIRECT_URI),
+            "configured": not missing,
+            "missing": missing,
             "connected": False,
             "label_format": settings.ML_LABEL_FORMAT,
             "every": settings.ML_POLL_MINUTES,
@@ -127,7 +149,8 @@ class IntegrationStatusView(PanelPermissionRequiredMixin, TemplateView):
     def _tiendanube_info(self):
         from . import credentials
 
-        info = {"configured": bool(settings.TN_APP_ID), "connected": False}
+        missing = missing_settings(TN_REQUIRED_SETTINGS)
+        info = {"configured": not missing, "missing": missing, "connected": False}
         try:
             data = credentials.get(Channel.TIENDANUBE)
         except credentials.CredentialsMissing:

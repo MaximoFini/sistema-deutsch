@@ -163,7 +163,7 @@ def test_cuit_already_used_by_another_customers_account_is_excluded():
 def test_self_registered_account_is_approved_and_linked_not_duplicated():
     customer = make_customer(1)
     user = User.objects.create_user(
-        email="otro-mail@natatorio.test", full_name="Se registró solo", password=GOOD_PASSWORD
+        email=customer.email, full_name="Se registró solo", password=GOOD_PASSWORD
     )
     own = CustomerAccount.objects.create(
         user=user,

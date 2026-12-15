@@ -11,6 +11,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -283,6 +284,14 @@ def size_chart(listing: Listing | None, client=None) -> dict | None:
         logger.warning("No se pudo traer la guía de talles %s de ML", grid_id, exc_info=True)
         return cached if cached and cached.get("grid_id") == grid_id else None
     chart.update(grid_id=grid_id, fetched_at=timezone.now().isoformat())
-    listing.data = {**data, "size_chart": chart}
-    Listing.objects.filter(pk=listing.pk).update(data=listing.data)
+    # Merge atómico: se relee `data` con la fila bloqueada y se cambia solo la guía de talles, así no se
+    # pisan los datos que una sincronización de la publicación haya guardado mientras tanto.
+    with transaction.atomic():
+        fresh = Listing.objects.select_for_update().filter(pk=listing.pk).first()
+        if fresh is not None:
+            fresh.data = {**(fresh.data or {}), "size_chart": chart}
+            fresh.save(update_fields=["data"])
+            listing.data = fresh.data
+        else:
+            listing.data = {**data, "size_chart": chart}
     return chart

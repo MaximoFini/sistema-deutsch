@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Enlace de acceso · Plataforma KEI{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">{% if created %}Usuario creado{% else %}Enlace de acceso{% endif %}: {{ target.full_name }}</h1></div>
+<div class="ui-panel ui-stack" style="max-width: 44rem">
+  <p>Pasale este enlace a <strong>{{ target.email }}</strong> para que elija su contraseña. Sirve una sola vez y vence en {{ hours }} horas.</p>
+  <label class="ui-field"><span class="ui-label">Enlace</span>
+    <input type="text" readonly class="ui-input" value="{{ url }}" id="access-url" onclick="this.select()"></label>
+  <p class="ui-help">Este enlace no se guarda en ningún lado: si lo perdés, generá otro. Mandalo por un canal privado.</p>
+  <div class="ui-pagehead__actions">
+    <button type="button" class="ui-btn ui-btn--primary" onclick="navigator.clipboard.writeText(document.getElementById('access-url').value);this.textContent='Copiado'">Copiar enlace</button>
+    <a href="{% url 'kei:users' %}" class="ui-btn ui-btn--ghost">Volver a los usuarios</a>
+  </div>
+</div>
+{% endblock %}

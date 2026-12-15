@@ -13,17 +13,20 @@ import io
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django.db import transaction
 
 from apps.audit import services as audit
 from apps.core.company import validate_cuit
+from apps.core.safe import to_decimal
 
 from .constants import DUE_DAYS_CHOICES, PROVINCES
 from .models import Supplier
+from .numbers import csv_cell, parse_ar
 
 MAX_ROWS = 2000
+MAX_BYTES = 2 * 1024 * 1024  # un padrón de 2000 proveedores pesa unos pocos cientos de KB
 HEADER = [
     "Razón social", "Nombre de fantasía", "Tipo de documento", "Documento", "Condición de IVA", "Provincia",
     "Localidad", "Domicilio", "Plazo de pago", "Email", "Teléfono", "Código", "Etiquetas", "Saldo inicial", "Activo",
@@ -85,19 +88,24 @@ class Row:
 
 
 def _decimal(text: str) -> Decimal:
-    text = text.strip().replace(" ", "")
-    if "," in text:
-        text = text.replace(".", "").replace(",", ".")
+    """Formato argentino (1.234,56 · 1.500 = mil quinientos) y acotado; ValueError si no sirve."""
     try:
-        value = Decimal(text)
-    except InvalidOperation:
+        value = parse_ar(text)
+    except Exception:
         raise ValueError from None
-    if not value.is_finite():
+    if to_decimal(value, allow_negative=True) is None:
         raise ValueError
     return value
 
 
 def parse(csv_text: str) -> list[Row]:
+    try:
+        return _parse(csv_text)
+    except csv.Error as exc:
+        raise SupplierImportError(f"El CSV está mal formado ({exc}). Revisá el archivo y volvé a subirlo.") from None
+
+
+def _parse(csv_text: str) -> list[Row]:
     if not csv_text.strip():
         raise SupplierImportError("El archivo está vacío.")
     sample = csv_text[:2000]
@@ -215,7 +223,9 @@ def export_rows(queryset):
     yield HEADER
     for s in queryset:
         yield [
-            s.legal_name, s.trade_name, s.tax_id_type, s.tax_id, s.get_vat_condition_display(), s.province,
-            s.city, s.street, s.due_days or "", s.email, s.phone, s.internal_code, "|".join(s.tags or []),
-            str(s.opening_balance).replace(".", ","), "Sí" if s.is_active else "No",
+            csv_cell(v) for v in (
+                s.legal_name, s.trade_name, s.tax_id_type, s.tax_id, s.get_vat_condition_display(), s.province,
+                s.city, s.street, s.due_days or "", s.email, s.phone, s.internal_code, "|".join(s.tags or []),
+                str(s.opening_balance).replace(".", ","), "Sí" if s.is_active else "No",
+            )
         ]  # fmt: skip

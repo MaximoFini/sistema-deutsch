@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -12,6 +13,7 @@ from django.views.generic import DetailView, ListView, TemplateView
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit.models import AuditLog
 from apps.catalog.models import Variant
+from apps.core.safe import to_int
 from apps.customers.models import Customer, sellers
 from apps.integrations.models import Channel
 
@@ -106,7 +108,8 @@ class OrderListView(PanelPermissionRequiredMixin, ListView):
         if p.get("faltantes") == "1":
             qs = qs.filter(shortages__resolved_at__isnull=True).distinct()
         if p.get("vendedor"):
-            qs = qs.filter(seller_id=p["vendedor"])
+            seller_id = to_int(p["vendedor"])
+            qs = qs.filter(seller_id=seller_id) if seller_id is not None and seller_id < 2**31 else qs.none()
         if p.get("cargado_por") == "yo":
             qs = qs.filter(wholesale__placed_by=self.request.user)
         return self.sorted(qs).prefetch_related("lines")
@@ -345,10 +348,8 @@ def _dec(value, default=None):
 
 
 def _int(value) -> int | None:
-    try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
-        return None
+    number = to_int(value)
+    return number if number is not None and number < 2**31 else None  # más que eso no es un id
 
 
 class ManualOrderCreateView(PanelPermissionRequiredMixin, View):
@@ -363,11 +364,38 @@ class ManualOrderCreateView(PanelPermissionRequiredMixin, View):
             **extra,
         }
 
+    TOKEN_KEY = "manual_order_tokens"
+
+    def _new_token(self, request) -> str:
+        """Token de un solo uso en la sesión: un doble clic no crea dos pedidos."""
+        token = uuid.uuid4().hex
+        tokens = request.session.get(self.TOKEN_KEY, [])[-9:]
+        request.session[self.TOKEN_KEY] = [*tokens, token]
+        return token
+
+    def _use_token(self, request, token: str) -> bool:
+        tokens = request.session.get(self.TOKEN_KEY, [])
+        if token not in tokens:
+            return False
+        tokens.remove(token)
+        request.session[self.TOKEN_KEY] = tokens
+        return True
+
+    def _retry_context(self, request, form):
+        return self.context(form=form, order_token=self._new_token(request) if form.get("order_token") else "")
+
     def get(self, request):
-        return render(request, self.template, self.context())
+        return render(request, self.template, self.context(order_token=self._new_token(request)))
 
     def post(self, request):
         p = request.POST
+        token = p.get("order_token", "")
+        if token and not self._use_token(request, token):
+            messages.error(
+                request,
+                "Este pedido ya se cargó (o la página quedó vieja). Revisá la lista de pedidos antes de cargarlo de nuevo.",
+            )
+            return redirect("sales:list")
         try:
             if p.get("customer_id"):
                 customer = Customer.objects.filter(pk=_int(p["customer_id"])).first()
@@ -437,10 +465,10 @@ class ManualOrderCreateView(PanelPermissionRequiredMixin, View):
                     f"{reverse('store:acting')}?{urlencode({'q': customer.tax_id or customer.legal_name})}"
                 )
             messages.error(request, f"{exc} Pedíselo a un vendedor o a un administrador.")
-            return render(request, self.template, self.context(form=p), status=400)
+            return render(request, self.template, self._retry_context(request, p), status=400)
         except manual.ManualOrderError as exc:
             messages.error(request, str(exc))
-            return render(request, self.template, self.context(form=p), status=400)
+            return render(request, self.template, self._retry_context(request, p), status=400)
         messages.success(request, f"Pedido {doc.channel_reference} creado.")
         return redirect("sales:detail", pk=doc.pk)
 

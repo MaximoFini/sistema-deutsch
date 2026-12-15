@@ -74,7 +74,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         verbose_name = "usuario"
         verbose_name_plural = "usuarios"
         ordering = ["full_name"]
-        permissions = [("manage_users", "Puede administrar usuarios, roles y permisos")]
+        permissions = [
+            ("manage_users", "Puede administrar usuarios, roles y permisos"),
+            ("platform_admin", "Es del equipo de KEI Software: administra la plataforma"),
+        ]
 
     def __str__(self) -> str:
         return self.full_name or self.email

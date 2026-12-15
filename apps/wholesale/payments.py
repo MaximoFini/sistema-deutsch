@@ -41,6 +41,7 @@ from .models import CustomerBalance, PaymentReceipt, StoreSettings, WholesaleOrd
 logger = logging.getLogger(__name__)
 
 MAX_RECEIPT_BYTES = 10 * 1024 * 1024
+MAX_RECEIPTS_PER_ORDER = 5  # tope de comprobantes por pedido: evita llenar el disco subiendo archivos sin fin
 ALLOWED_EXTENSIONS = {"jpg": "jpeg", "jpeg": "jpeg", "png": "png", "webp": "webp", "pdf": "pdf"}
 CONTENT_TYPES = {"jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "pdf": "application/pdf"}
 FILE_EXTENSION = {"jpeg": "jpg", "png": "png", "webp": "webp", "pdf": "pdf"}
@@ -148,6 +149,13 @@ def upload_receipt(doc: SalesDocument, upload, *, user, request=None) -> Payment
         raise PaymentError("Este pedido no se paga por transferencia.")
     if doc.status != states.AWAITING_PAYMENT:
         raise PaymentError("Este pedido ya no está esperando el pago: no hace falta subir el comprobante.")
+    if order.expires_at is not None and order.expires_at <= timezone.now():
+        raise PaymentError("El plazo para pagar este pedido venció. Escribinos y vemos cómo seguir.")
+    if doc.receipts.count() >= MAX_RECEIPTS_PER_ORDER:
+        raise PaymentError(
+            f"Ya subiste {MAX_RECEIPTS_PER_ORDER} comprobantes para este pedido, que es el máximo. "
+            "Escribinos si necesitás agregar otro."
+        )
     kind = validate_receipt(upload)
     original = os.path.basename(upload.name or "comprobante")[:255]
     receipt = PaymentReceipt(document=doc, uploaded_by=user, original_name=original, size=upload.size)
@@ -383,6 +391,14 @@ def expire_orders(now=None) -> dict:
             continue
         try:
             with transaction.atomic():
+                # Se bloquea el documento y se vuelve a mirar: entre la lista de arriba y acá el cliente pudo
+                # subir un comprobante o el vendedor confirmar el pago, y no se debe cancelar un pedido pagado.
+                doc = SalesDocument.objects.select_for_update(of=("self",)).get(pk=doc.pk)
+                if doc.status != states.AWAITING_PAYMENT:
+                    continue
+                if PaymentReceipt.objects.filter(document=doc).exists():
+                    result["with_receipt"] += 1
+                    continue
                 changed = states.change_status(
                     doc, states.CANCELLED, system=True, reason="Venció el plazo para pagar la transferencia"
                 )

@@ -8,6 +8,7 @@ from django.views import View
 from django.views.generic import ListView, TemplateView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
+from apps.core.safe import to_int
 
 from .models import Alert, AlertReceipt, AlertType
 from .services import badge_count, group_unread, has_critical_unread
@@ -80,7 +81,8 @@ class AlertMarkReadView(PanelPermissionRequiredMixin, View):
             receipt = get_object_or_404(AlertReceipt, pk=pk, user=request.user)
             qs = qs.filter(pk=receipt.pk)
         elif request.POST.get("tipo"):  # «Marcar leídos» de un grupo
-            qs = qs.filter(alert__alert_type_id=request.POST["tipo"])
+            type_id = to_int(request.POST["tipo"])
+            qs = qs.filter(alert__alert_type_id=type_id) if type_id is not None and type_id < 2**31 else qs.none()
         qs.update(read_at=timezone.now())
         target = request.POST.get("next") or ""
         if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}):
@@ -110,6 +112,8 @@ class AlertOpenView(PanelPermissionRequiredMixin, View):
 def _month(value: str) -> date:
     try:
         year, month = (int(part) for part in value.split("-"))
+        if not 2000 <= year <= timezone.localdate().year + 1:
+            raise ValueError
         return date(year, month, 1)
     except (ValueError, AttributeError):
         today = timezone.localdate()

@@ -90,6 +90,11 @@ def sync_unanswered(client) -> dict:
 
 
 def _rejection(exc: ChannelHTTPError) -> tuple[str, str]:
+    status = exc.response.status_code if exc.response is not None else None
+    if status is None or status in (401, 403, 429) or status >= 500:
+        # No es un rechazo del texto: es la red, el token, un límite o una caída de ML. Se vuelve a lanzar
+        # el error de red para que la pantalla muestre el motivo real y la pregunta siga abierta.
+        raise exc
     body = error_body(exc)
     text = f"{body.get('error', '')} {body.get('message', '')} {body.get('cause', '')}".lower()
     if (
@@ -116,7 +121,7 @@ def answer(client, question: Question, text: str, *, user) -> Question:
     try:
         client.post("/answers", json={"question_id": int(question.external_id), "text": text})
     except ChannelHTTPError as exc:
-        message, status = _rejection(exc)
+        message, status = _rejection(exc)  # relanza si no fue un rechazo del texto (red, 401/403/429/5xx)
         question.answer_error = message
         question.status = status
         question.save(update_fields=["answer_error", "status", "updated_at"])

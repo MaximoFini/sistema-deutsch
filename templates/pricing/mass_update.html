@@ -18,9 +18,10 @@
 <div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col" style="text-align:right">Antes</th><th scope="col" style="text-align:right">Después</th></tr></thead>
 <tbody>{% for c in changes %}<tr><td>{{ c.variant.sku }}</td><td>{{ c.variant.product.name }}</td><td style="text-align:right">{{ c.before }}</td><td style="text-align:right">{{ c.after }}</td></tr>{% endfor %}</tbody></table></div>
 {% if more %}<p class="ui-help">Y {{ more }} más.</p>{% endif %}
+{% if reprice_count %}<div class="ui-panel" role="status"><strong>Ojo:</strong> {{ reprice_count }} de estas variantes tienen rentabilidad cargada, así que al cambiar el costo también se les recalcula el precio de la lista minorista.</div>{% endif %}
 <form method="post">{% csrf_token %}
   {% for f in form %}<input type="hidden" name="{{ f.name }}" value="{{ f.value|default_if_none:'' }}">{% endfor %}
-  <input type="hidden" name="confirm" value="1">
+  <input type="hidden" name="confirm" value="1"><input type="hidden" name="change_hash" value="{{ change_hash }}">
   <button class="ui-btn ui-btn--primary">Confirmar y aplicar a {{ total }}</button>
 </form>
 {% else %}<p class="ui-help">Con esos filtros no hay nada para cambiar.</p>{% endif %}

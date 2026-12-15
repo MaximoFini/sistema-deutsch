@@ -1,7 +1,7 @@
 {% load ui %}
 {% if stock_notice %}{% include "ui/components/alert.html" with tone="warning" title="El stock se corrige en Contabilium." text="Por ahora esta pantalla muestra la vista previa pero no aplica cambios. Se habilita cuando el sistema pase a ser el dueño del stock." %}{% endif %}
 {% if form.non_field_errors %}{% form_errors form %}{% endif %}
-<form method="post" enctype="multipart/form-data" class="ui-panel ui-stack" style="max-width: 46rem">{% csrf_token %}
+<form method="post" enctype="multipart/form-data" class="ui-panel ui-stack" style="max-width: 46rem" data-once onsubmit="if(this.dataset.sent){return false}this.dataset.sent='1';var f=this;setTimeout(function(){f.querySelectorAll('button').forEach(function(b){b.disabled=true})},0);setTimeout(function(){delete f.dataset.sent;f.querySelectorAll('button').forEach(function(b){if(!b.hasAttribute('data-keep-disabled')){b.disabled=false}})},8000)">{% csrf_token %}
   {% if form.warehouse %}{% ui_field form.warehouse %}{% ui_field form.mode %}{% endif %}
   {% if form.origin %}{% ui_field form.origin %}{% ui_field form.destination %}{% endif %}
   {% ui_field form.lines %}
@@ -17,6 +17,6 @@
   {% endif %}
   <div class="ui-pagehead__actions">
     <button class="ui-btn ui-btn--ghost" name="preview" value="1">Vista previa</button>
-    <button class="ui-btn ui-btn--primary" name="apply" value="1"{% if stock_notice %} disabled{% endif %}>Aplicar</button>
+    <button class="ui-btn ui-btn--primary" name="apply" value="1"{% if stock_notice %} disabled data-keep-disabled{% endif %}>Aplicar</button>
   </div>
 </form>

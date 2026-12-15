@@ -19,6 +19,7 @@ from apps.catalog.models import Variant
 from . import orders
 from .constants import VAT_RATES
 from .models import PurchaseOrder, Supplier
+from .numbers import csv_cell, pk_int
 from .numbers import parse_ar as parse_decimal
 from .orders import OrderError
 from .views import _date, _dec, _fmt, _fmt_qty
@@ -32,7 +33,7 @@ def parse_order_lines(post) -> list[dict]:
         vid, desc, qty, cost, bonus, vat = row
         if not (vid or desc.strip() or str(cost).strip()):
             continue
-        variant = Variant.objects.filter(pk=vid).first() if vid else None
+        variant = Variant.objects.filter(pk=pk_int(vid)).first() if pk_int(vid) is not None else None
         if vid and variant is None:
             raise OrderError(f"Línea {n}: el producto ya no está en el catálogo.")
         try:
@@ -65,11 +66,11 @@ class OrderListView(PanelPermissionRequiredMixin, ListView):
         qs = PurchaseOrder.objects.select_related("supplier")
         if f["q"]:
             cond = Q(supplier__legal_name__icontains=f["q"]) | Q(area__icontains=f["q"])
-            if f["q"].isdigit():
-                cond |= Q(number=int(f["q"]))
+            if pk_int(f["q"]) is not None:
+                cond |= Q(number=pk_int(f["q"]))
             qs = qs.filter(cond)
-        if f["proveedor"].isdigit():
-            qs = qs.filter(supplier_id=int(f["proveedor"]))
+        if (sid := pk_int(f["proveedor"])) is not None:
+            qs = qs.filter(supplier_id=sid)
         if _date(f["desde"]):
             qs = qs.filter(date__gte=_date(f["desde"]))
         if _date(f["hasta"]):
@@ -187,7 +188,9 @@ class OrderFormView(PanelPermissionRequiredMixin, View):
         errors = []
         try:
             supplier = (
-                Supplier.objects.filter(pk=data["supplier"]).first() if data["supplier"].isdigit() else None
+                Supplier.objects.filter(pk=pk_int(data["supplier"])).first()
+                if pk_int(data["supplier"]) is not None
+                else None
             )
             lines = parse_order_lines(p)
             try:
@@ -256,5 +259,5 @@ class OrderExportView(PanelPermissionRequiredMixin, View):
         response.write("﻿")
         writer = csv.writer(response, delimiter=";")
         for row in orders.detail_rows(order):
-            writer.writerow(row)
+            writer.writerow([csv_cell(v) for v in row])
         return response

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Plataforma · KEI Software{% endblock %}
+{% block content %}
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Plataforma KEI</h1>
+  <div class="ui-pagehead__actions">
+    <a href="{% url 'kei:users' %}" class="ui-btn ui-btn--ghost">{% icon "users" %}<span>Usuarios</span></a>
+    <a href="{% url 'audit:list' %}" class="ui-btn ui-btn--ghost">{% icon "shield" %}<span>Auditoría</span></a>
+    <a href="{% url 'integrations:status' %}" class="ui-btn ui-btn--ghost">{% icon "plug" %}<span>Integraciones</span></a>
+  </div>
+</div>
+<p class="ui-help">Esta pantalla es solo del equipo de KEI Software. Deutsch no la ve. Revisada {{ snap.checked_at|date:"d/m/Y H:i" }}.</p>
+
+<h2 class="ui-section">Estado general</h2>
+<div class="ui-kpis">
+  <div class="ui-kpi"><span class="ui-kpi__label">Base de datos</span><span class="ui-kpi__value">{% if snap.database %}{% chip "Responde" "success" "check" %}{% else %}{% chip "No responde" "danger" "x" %}{% endif %}</span><span class="ui-kpi__more">{% if snap.database %}{{ snap.database.ping_ms }} ms · {{ snap.database.size }}{% endif %}</span></div>
+  <div class="ui-kpi"><span class="ui-kpi__label">Worker (tareas en segundo plano)</span><span class="ui-kpi__value">{% if snap.worker.alive %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Parado" "danger" "x" %}{% endif %}</span><span class="ui-kpi__more">{% if snap.worker.age_min is not None %}último latido hace {{ snap.worker.age_min }} min{% else %}nunca latió{% endif %}</span></div>
+  <div class="ui-kpi"><span class="ui-kpi__label">Cola de tareas</span><span class="ui-kpi__value">{{ snap.queue.todo|default:0 }} en espera</span><span class="ui-kpi__more">{{ snap.queue.doing|default:0 }} en curso · {{ snap.queue.failed|default:0 }} fallidas{% if snap.queue.oldest_wait_min %} · la más vieja espera {{ snap.queue.oldest_wait_min }} min{% endif %}</span></div>
+  <div class="ui-kpi"><span class="ui-kpi__label">Errores del sistema ({{ snap.usage.hours|default:24 }} h)</span><span class="ui-kpi__value">{{ snap.usage.server_errors|default:0 }}</span><span class="ui-kpi__more">{{ snap.usage.pages|default:0 }} pantallas abiertas</span></div>
+</div>
+
+<h2 class="ui-section">Canales de venta</h2>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Estado de cada canal</caption>
+  <thead><tr><th scope="col">Canal</th><th scope="col">Última sincronización</th><th scope="col">Resultado</th><th scope="col">Eventos fallidos</th></tr></thead>
+  <tbody>
+  {% for c in snap.channels %}
+    <tr><td>{{ c.name }}</td><td>{% if c.last_at %}{{ c.last_at|date:"d/m H:i" }}{% else %}nunca{% endif %}</td>
+    <td>{% if c.last_status == "ok" %}{% chip "OK" "success" "check" %}{% elif c.last_status == "error" %}{% chip "Con error" "danger" "x" %}{% elif c.last_status == "running" %}{% chip "En curso" "info" "clock" %}{% else %}{% chip "Sin datos" "neutral" "dot" %}{% endif %}</td>
+    <td>{% if c.failed_events %}{% chip c.failed_events "danger" "alert-triangle" %}{% else %}0{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4">No hay canales cargados.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+<h2 class="ui-section">Rendimiento</h2>
+{% if snap.database %}
+<div class="ui-kpis">
+  <div class="ui-kpi"><span class="ui-kpi__label">Conexiones</span><span class="ui-kpi__value">{{ snap.database.total_connections }}</span><span class="ui-kpi__more">{{ snap.database.active_connections }} activas ahora</span></div>
+  <div class="ui-kpi"><span class="ui-kpi__label">Aciertos de caché</span><span class="ui-kpi__value">{{ snap.database.cache_hit|default:"—" }}%</span><span class="ui-kpi__more">arriba de 95 % es lo esperable</span></div>
+</div>
+{% if snap.database.long_running %}
+<div class="ui-alert ui-alert--warning" role="status"><strong>Consultas que llevan más de 5 segundos</strong>
+  <ul>{% for q in snap.database.long_running %}<li>{{ q.seconds }} s — <code>{{ q.query }}</code></li>{% endfor %}</ul></div>
+{% endif %}
+<h3 class="ui-strong">Tablas más grandes</h3>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Tablas por tamaño</caption>
+  <thead><tr><th scope="col">Tabla</th><th scope="col">Tamaño</th><th scope="col">Filas</th><th scope="col">Filas muertas</th><th scope="col">Estadísticas</th></tr></thead>
+  <tbody>{% for t in snap.database.tables %}
+    <tr><td><code>{{ t.name }}</code></td><td>{{ t.size }}</td><td class="ui-num">{{ t.live }}</td><td class="ui-num">{{ t.dead }}</td>
+    <td>{% if t.needs_analyze %}{% chip "Conviene actualizar" "warning" "alert-triangle" %}{% else %}{% chip "Al día" "success" "check" %}{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<form method="post" action="{% url 'kei:maintenance' %}">{% csrf_token %}
+  <button class="ui-btn ui-btn--ghost" data-confirm="Actualiza las estadísticas de las tablas grandes. Es seguro y rápido, pero puede tardar unos segundos con mucha información.">Actualizar estadísticas de la base</button>
+  <p class="ui-help">Hacelo después de una carga grande de productos o pedidos: sin esto algunas pantallas pueden tardar minutos.</p>
+</form>
+{% else %}<p class="ui-help">No se pudo leer la base de datos.</p>{% endif %}
+
+<h3 class="ui-strong">Pantallas más lentas (últimas {{ snap.usage.hours|default:24 }} h)</h3>
+{% if snap.usage.slowest %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Pantallas más lentas</caption>
+  <thead><tr><th scope="col">Pantalla</th><th scope="col">Veces abierta</th><th scope="col">Promedio</th><th scope="col">El 95 % tarda menos de</th></tr></thead>
+  <tbody>{% for s in snap.usage.slowest %}<tr><td>{{ s.screen }}</td><td class="ui-num">{{ s.n }}</td><td class="ui-num">{{ s.avg|floatformat:0 }} ms</td><td class="ui-num">{{ s.p95|floatformat:0 }} ms</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="ui-help">Todavía no hay suficientes datos de uso (se necesitan al menos 3 aperturas por pantalla).</p>{% endif %}
+{% endblock %}

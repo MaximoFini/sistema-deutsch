@@ -12,6 +12,7 @@
   <li class="ui-kpi"><span class="ui-kpi__label">Sin coincidir</span><span class="ui-kpi__value">{{ s.unmatched }}</span></li>
   <li class="ui-kpi"><span class="ui-kpi__label">Repetidos</span><span class="ui-kpi__value">{{ s.duplicates }}</span></li>
   <li class="ui-kpi"><span class="ui-kpi__label">Con error</span><span class="ui-kpi__value">{{ s.errors }}</span></li>
+  {% if s.missing is not None %}<li class="ui-kpi"><span class="ui-kpi__label">Códigos que ya no vienen</span><span class="ui-kpi__value">{{ s.missing }}</span></li>{% endif %}
   <li class="ui-kpi"><span class="ui-kpi__label">Precios mayoristas que cambian</span><span class="ui-kpi__value">{% if s.has_wholesale %}{{ s.wholesale_changes }}{% else %}—{% endif %}</span></li>
 </ul>
 {% if imp.status == "preview" %}

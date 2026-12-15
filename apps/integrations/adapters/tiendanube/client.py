@@ -64,7 +64,10 @@ class TiendanubeClient:
                 return
             raise
         for _ in range(MAX_PAGES):
-            yield from response.json()
+            page = response.json()
+            if not isinstance(page, list):
+                raise ChannelHTTPError(f"GET {path}: se esperaba una lista y llegó {type(page).__name__}")
+            yield from page
             next_url = parse_next_link(response.headers.get("Link"))
             if not next_url:
                 return

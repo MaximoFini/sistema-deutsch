@@ -16,6 +16,7 @@ from django.views.generic import FormView, ListView, TemplateView
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit import services as audit
 from apps.core.templatetags.ui import money as _money
+from apps.purchasing.numbers import csv_cell, pk_int
 
 from . import services, statements
 from .forms import (
@@ -129,12 +130,12 @@ class MovementListView(PanelPermissionRequiredMixin, ListView):
     def get_queryset(self):
         f = self.filters()
         qs = Movement.objects.select_related("account", "concept", "created_by", "reversal", "statement_line")
-        if f["cuenta"].isdigit():
-            qs = qs.filter(account_id=int(f["cuenta"]))
+        if (account_id := pk_int(f["cuenta"])) is not None:
+            qs = qs.filter(account_id=account_id)
         if f["tipo"] in Movement.Direction.values:
             qs = qs.filter(direction=f["tipo"])
-        if f["concepto"].isdigit():
-            qs = qs.filter(concept_id=int(f["concepto"]))
+        if (concept_id := pk_int(f["concepto"])) is not None:
+            qs = qs.filter(concept_id=concept_id)
         if f["origen"] in Movement.Origin.values:
             qs = qs.filter(origin=f["origen"])
         if _date(f["desde"]):
@@ -170,7 +171,8 @@ class MovementListView(PanelPermissionRequiredMixin, ListView):
         )
         for m in self.get_queryset():
             writer.writerow(
-                [
+                csv_cell(v)
+                for v in [
                     m.date.isoformat(), m.account.name, str(m.concept or ""), m.get_method_display(), m.reference,
                     m.description, m.get_origin_display(),
                     str(m.amount) if m.direction == Movement.Direction.IN else "",
@@ -195,7 +197,9 @@ class MovementListView(PanelPermissionRequiredMixin, ListView):
         ctx = super().get_context_data(**kwargs)
         f = self.filters()
         account = (
-            TreasuryAccount.objects.filter(pk=int(f["cuenta"])).first() if f["cuenta"].isdigit() else None
+            TreasuryAccount.objects.filter(pk=pk_int(f["cuenta"])).first()
+            if pk_int(f["cuenta"]) is not None
+            else None
         )
         ctx.update(
             f=f,
@@ -219,7 +223,7 @@ class MovementCreateView(PanelPermissionRequiredMixin, FormView):
 
     def get_initial(self):
         account = self.request.GET.get("cuenta", "")
-        return {"account": account} if account.isdigit() else {}
+        return {"account": pk_int(account)} if pk_int(account) is not None else {}
 
     def form_valid(self, form):
         data = form.cleaned_data
@@ -351,7 +355,7 @@ class ConceptView(PanelPermissionRequiredMixin, TemplateView):
 
     def post(self, request):
         if "toggle" in request.POST:
-            concept = get_object_or_404(Concept, pk=request.POST["toggle"], code__isnull=True)
+            concept = get_object_or_404(Concept, pk=pk_int(request.POST["toggle"]), code__isnull=True)
             concept.is_active = not concept.is_active
             concept.save(update_fields=["is_active"])
             audit.record(
@@ -491,7 +495,11 @@ class StatementImportView(PanelPermissionRequiredMixin, FormView):
         upload = form.cleaned_data["file"]
         try:
             if upload is not None:
-                text, name = statements.decode(upload.read()), upload.name
+                if upload.size > statements.MAX_BYTES:
+                    raise statements.StatementError(
+                        "El archivo pesa más de 1 MB. Dividilo por períodos y probá de nuevo."
+                    )
+                text, name = statements.decode(upload.read(statements.MAX_BYTES + 1)), upload.name
             else:
                 text, name = form.cleaned_data["csv_text"], form.cleaned_data["file_name"] or "extracto.csv"
                 if not text:
@@ -534,7 +542,7 @@ class ReconcileView(PanelPermissionRequiredMixin, TemplateView):
 
     def get_account(self):
         raw = self.request.GET.get("cuenta") or self.request.POST.get("cuenta") or ""
-        return TreasuryAccount.objects.filter(pk=int(raw)).first() if raw.isdigit() else None
+        return TreasuryAccount.objects.filter(pk=pk_int(raw)).first() if pk_int(raw) is not None else None
 
     def get_context_data(self, **kwargs):
         account = self.get_account()
@@ -568,9 +576,11 @@ class ReconcileView(PanelPermissionRequiredMixin, TemplateView):
                     else "No había pares seguros para conciliar.",
                 )
             else:
-                line = get_object_or_404(StatementLine, pk=request.POST.get("line"), account=account)
+                line = get_object_or_404(StatementLine, pk=pk_int(request.POST.get("line")), account=account)
                 if action == "match":
-                    movement = get_object_or_404(Movement, pk=request.POST.get("movement"), account=account)
+                    movement = get_object_or_404(
+                        Movement, pk=pk_int(request.POST.get("movement")), account=account
+                    )
                     statements.reconcile(line, movement, user=user, request=request)
                     messages.success(request, "Conciliamos la línea con el movimiento.")
                 elif action == "unmatch":
@@ -578,7 +588,7 @@ class ReconcileView(PanelPermissionRequiredMixin, TemplateView):
                     messages.success(request, "Desconciliamos la línea.")
                 elif action == "create":
                     concept = Concept.objects.filter(
-                        pk=request.POST.get("concept") or None, is_active=True
+                        pk=pk_int(request.POST.get("concept")), is_active=True
                     ).first()
                     statements.movement_from_line(line, concept=concept, user=user, request=request)
                     messages.success(request, "Creamos el movimiento desde el extracto y quedó conciliado.")

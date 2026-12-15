@@ -8,12 +8,13 @@ Contabilium (02 §5.3): por línea `neto = cantidad × precio sin IVA × (1 − 
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import DataError, transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -22,6 +23,7 @@ from apps.customers.models import Customer
 from apps.integrations.models import Channel
 
 from . import states
+from .manual import DELIVERY_METHODS
 from .models import Payment, Quote, QuoteLine, SalesDocument, SalesLine, Shipment
 from .numbering import next_counter
 
@@ -29,6 +31,10 @@ CENT = Decimal("0.01")
 VAT_RATES = (Decimal("0"), Decimal("2.5"), Decimal("5"), Decimal("10.5"), Decimal("21"), Decimal("27"))
 VALIDITY_DAYS = 30
 COUNTER_KEY = "quote"
+MIN_QUANTITY = Decimal("0.001")
+MAX_QUANTITY = Decimal("999999")
+MAX_UNIT_PRICE = Decimal("9999999999")
+MAX_AMOUNT = Decimal("999999999999")  # 10**12 - 1: lo que entra en un DecimalField(14, 2)
 
 TRANSITIONS = {
     Quote.Status.DRAFT: (Quote.Status.SENT, Quote.Status.APPROVED),
@@ -38,6 +44,19 @@ TRANSITIONS = {
 
 class QuoteError(Exception):
     """Algo no se puede hacer con el presupuesto; el mensaje se muestra tal cual."""
+
+
+def _numbers_guard(func):
+    """Un número que no entra en la base se informa como error claro (no un 500)."""
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except (ArithmeticError, DataError):
+            raise QuoteError("Alguna cantidad o precio es demasiado grande. Revisá los números.") from None
+
+    return wrapper
 
 
 @dataclass
@@ -92,16 +111,25 @@ def _validate(customer, lines, issued_on, valid_until) -> None:
     for i, line in enumerate(lines, start=1):
         if not (line.description or line.variant):
             raise QuoteError(f"Línea {i}: falta la descripción.")
-        if Decimal(line.quantity) <= 0:
-            raise QuoteError(f"Línea {i}: la cantidad tiene que ser mayor a 0.")
-        if Decimal(line.unit_price) <= 0:
+        quantity, unit_price = Decimal(line.quantity), Decimal(line.unit_price)
+        if not quantity.is_finite() or quantity < MIN_QUANTITY:
+            raise QuoteError(f"Línea {i}: la cantidad tiene que ser 0,001 o más.")
+        if quantity > MAX_QUANTITY:
+            raise QuoteError(f"Línea {i}: la cantidad no puede superar {MAX_QUANTITY:,.0f}.")
+        if not unit_price.is_finite() or unit_price <= 0:
             raise QuoteError(f"Línea {i}: el precio tiene que ser mayor a 0.")
+        if unit_price > MAX_UNIT_PRICE:
+            raise QuoteError(f"Línea {i}: el precio es demasiado grande (máximo {MAX_UNIT_PRICE:,.0f}).")
         if not (0 <= Decimal(line.discount_pct) <= 100):
             raise QuoteError(f"Línea {i}: la bonificación tiene que estar entre 0 y 100.")
         if Decimal(line.vat_rate) not in VAT_RATES:
             raise QuoteError(f"Línea {i}: la alícuota de IVA no es válida.")
         net, vat = line_amounts(line.quantity, line.unit_price, line.discount_pct, line.vat_rate)
+        if net + vat > MAX_AMOUNT:
+            raise QuoteError(f"Línea {i}: el total de la línea es demasiado grande. Revisá cantidad y precio.")
         total += net + vat
+        if total > MAX_AMOUNT:
+            raise QuoteError("El total del presupuesto es demasiado grande. Revisá cantidades y precios.")
     if total <= 0:
         raise QuoteError("El total del presupuesto debe ser mayor a 0.")
 
@@ -139,6 +167,7 @@ def is_editable(quote: Quote) -> bool:
     return quote.status == Quote.Status.DRAFT
 
 
+@_numbers_guard
 @transaction.atomic
 def create_quote(
     *,
@@ -180,6 +209,7 @@ def create_quote(
     return quote
 
 
+@_numbers_guard
 @transaction.atomic
 def update_quote(
     quote: Quote,
@@ -271,6 +301,7 @@ def duplicate(quote: Quote, *, user, request=None) -> Quote:
     )
 
 
+@_numbers_guard
 @transaction.atomic
 def convert_to_order(
     quote: Quote, *, user, delivery: str = Shipment.Method.PICKUP, request=None
@@ -284,7 +315,11 @@ def convert_to_order(
     if quote.status != Quote.Status.APPROVED:
         raise QuoteError("Solo se puede convertir un presupuesto aprobado.")
     _require_open(quote)
-    if delivery not in Shipment.Method.values:
+    if quote.customer.kind == Customer.Kind.WHOLESALE:
+        raise QuoteError(
+            "Los pedidos de clientes mayoristas se cargan desde la tienda mayorista (vendedor en nombre del cliente)."
+        )
+    if delivery not in DELIVERY_METHODS:
         raise QuoteError("Elegí la forma de entrega.")
     now = timezone.now()
     doc = SalesDocument.objects.create(
@@ -343,6 +378,11 @@ def send_by_email(quote: Quote, *, user, request=None):
         raise PermissionDenied
     if not quote.customer.email:
         raise QuoteError("El cliente no tiene email cargado. Completalo en su ficha.")
+    if quote.status in (Quote.Status.REJECTED, Quote.Status.CONVERTED):
+        raise QuoteError(
+            f"Un presupuesto «{quote.get_status_display().lower()}» no se envía por email. "
+            "Duplicalo si hace falta mandar uno nuevo."
+        )
     _require_open(quote)
     from apps.wholesale import mail
 

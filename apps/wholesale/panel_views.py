@@ -119,7 +119,11 @@ class CustomerDetailView(PanelPermissionRequiredMixin, FormView):
                 .select_related("channel")
                 .order_by("-issued_at")[:50]
             )
+        candidate = accounts.link_candidate(self.account)
         ctx.update(
+            link_candidate=candidate,
+            link_email_match=bool(candidate)
+            and accounts.emails_match(candidate.email, self.account.user.email),
             account=self.account,
             orders=orders,
             can_manage=self.request.user.has_perm("wholesale.manage_customers"),
@@ -140,7 +144,9 @@ class CustomerActionView(PanelPermissionRequiredMixin, View):
         kwargs = {"user": request.user, "request": request}
         try:
             if action == "approve":
-                customer = accounts.approve(account, **kwargs)
+                customer = accounts.approve(
+                    account, confirm_link=request.POST.get("confirm_link") == "1", **kwargs
+                )
                 messages.success(request, f"Aprobamos a {customer}. Le avisamos por email.")
             elif action == "reject":
                 accounts.reject(account, reason=request.POST.get("reason", ""), **kwargs)

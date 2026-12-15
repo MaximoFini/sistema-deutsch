@@ -1,5 +1,7 @@
 """Alta, edición y baja de usuarios. Cada cambio queda auditado."""
 
+import logging
+
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
@@ -12,6 +14,8 @@ from django.utils.http import urlsafe_base64_encode
 from apps.audit import services as audit
 
 from .models import User, UserPermissionDenial
+
+logger = logging.getLogger(__name__)
 
 
 def snapshot(user: User) -> dict:
@@ -106,15 +110,21 @@ def set_active(*, actor, request, user, active: bool) -> User:
     return user
 
 
-def send_set_password_email(user: User, request) -> None:
+def send_set_password_email(user: User, request) -> bool:
+    """Manda el email para elegir la contraseña. Devuelve False (sin romper) si el correo no está listo."""
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
     path = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uid, "token": token})
     url = request.build_absolute_uri(path) if request else path
     context = {"user": user, "url": url, "hours": settings.PASSWORD_RESET_TIMEOUT // 3600}
-    send_mail(
-        subject="Tu usuario en el Sistema Deutsch",
-        message=render_to_string("accounts/email/welcome.txt", context),
-        from_email=None,
-        recipient_list=[user.email],
-    )
+    try:
+        send_mail(
+            subject="Tu usuario en el Sistema Deutsch",
+            message=render_to_string("accounts/email/welcome.txt", context),
+            from_email=None,
+            recipient_list=[user.email],
+        )
+    except Exception:  # noqa: BLE001 - un correo mal configurado no debe tirar abajo el alta del usuario
+        logger.warning("No se pudo enviar el email de bienvenida a un usuario nuevo", exc_info=True)
+        return False
+    return True

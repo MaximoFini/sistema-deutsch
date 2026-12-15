@@ -53,7 +53,9 @@ def find_customer(payload_customer: dict) -> Customer | None:
             return Customer.objects.filter(pk=ref.object_id).first()
     email = (payload_customer.get("email") or "").strip()
     if email:
-        return Customer.objects.filter(email__iexact=email).first()
+        # Solo clientes que vinieron de Tiendanube: un mismo email puede ser de un cliente del local o
+        # mayorista que nunca compró por TN, y anonimizarlo sería borrar datos ajenos al pedido.
+        return Customer.objects.filter(email__iexact=email, pk__in=_tn_customer_ids()).first()
     return None
 
 

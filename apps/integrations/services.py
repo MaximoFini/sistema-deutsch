@@ -4,6 +4,7 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.alerts import services as alerts
@@ -40,6 +41,17 @@ def receive_event(
         )
         if created:
             process_event.defer(event_id=event.pk)
+        else:
+            # Mismo aviso dentro del mismo minuto: si el anterior ya terminó (procesado o fallido), este es
+            # un cambio nuevo y hay que volver a procesarlo; si sigue en cola o en curso, ya lo cubre.
+            event = InboundEvent.objects.select_for_update().get(pk=event.pk)
+            if event.status in (InboundEvent.Status.DONE, InboundEvent.Status.FAILED):
+                event.status = InboundEvent.Status.PENDING
+                event.attempts = 0
+                event.payload = payload
+                event.save(update_fields=["status", "attempts", "payload", "updated_at"])
+                process_event.defer(event_id=event.pk)
+                created = True  # se volvió a encolar
     return event, created
 
 
@@ -47,11 +59,18 @@ def process(event_id: int) -> None:
     """Procesa un evento. Lo llama la tarea `process_event`."""
     from .tasks import process_event
 
+    stuck_limit = timezone.now() - STUCK_AFTER
     with transaction.atomic():
         event = (
             InboundEvent.objects.select_for_update(skip_locked=True)
             .select_related("channel")
-            .filter(pk=event_id, status__in=[InboundEvent.Status.PENDING, InboundEvent.Status.PROCESSING])
+            .filter(pk=event_id)
+            # "Procesando" solo se retoma si lleva más del umbral de `requeue_stuck` sin cambios: si no,
+            # otro worker lo está procesando ahora mismo.
+            .filter(
+                Q(status=InboundEvent.Status.PENDING)
+                | Q(status=InboundEvent.Status.PROCESSING, updated_at__lt=stuck_limit)
+            )
             .first()
         )
         if event is None:
@@ -147,12 +166,25 @@ def requeue_stuck(now=None) -> int:
         if event.status == InboundEvent.Status.PENDING and _has_queued_job(event.pk):
             continue
         with transaction.atomic():
-            # Toca updated_at para no reencolarlo de nuevo en la próxima vuelta si sigue en curso.
-            InboundEvent.objects.filter(pk=event.pk).update(updated_at=timezone.now())
+            # Vuelve a "pendiente" (así `process` lo toma aunque el anterior intento haya quedado en
+            # "procesando") y toca updated_at para no reencolarlo de nuevo en la próxima vuelta.
+            InboundEvent.objects.filter(pk=event.pk).update(
+                status=InboundEvent.Status.PENDING, updated_at=timezone.now()
+            )
             process_event.defer(event_id=event.pk)
         logger.warning("Evento %s trabado en %s: se reencoló", event.pk, event.status)
         count += 1
     return count
+
+
+def lock_entity(channel_code: str, key: str) -> None:
+    """Lock de aviso (advisory) por (canal, clave de orden) hasta el fin de la transacción: dos workers
+    (webhook + conciliación) que importan la misma orden a la vez no pueden crear documentos duplicados.
+    Hay que llamarla dentro de `transaction.atomic()`."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"{channel_code}:{key}"])
 
 
 def link_external(channel_code: str, obj, external_id: str, extra: dict | None = None) -> ExternalRef:
@@ -199,8 +231,10 @@ def run_reconciliation(channel_code: str, job: str = "reconcile", fn=None) -> Sy
         run.status = SyncRun.Status.ERROR
         run.error = f"{type(exc).__name__}: {exc}"[:2000]
     else:
-        run.status = SyncRun.Status.OK
         run.stats = stats
+        # Con errores por ítem (pedidos que no se pudieron importar) la corrida NO cuenta como "OK":
+        # así la próxima toma de nuevo la misma ventana (`since`) y reintenta lo que falló.
+        run.status = SyncRun.Status.PARTIAL if stats.get("errors") else SyncRun.Status.OK
     run.finished_at = timezone.now()
     run.save()
     return run

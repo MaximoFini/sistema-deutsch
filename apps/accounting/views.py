@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
+from django.utils.dateparse import parse_date
 from django.views import View
 from django.views.generic import FormView, ListView, TemplateView
 
@@ -15,6 +16,14 @@ from . import services
 from .forms import AccountForm, CostCenterForm, ManualEntryForm, SettingsForm
 from .models import Account, AccountRole, CostCenter, JournalEntry, PendingAccountingEvent
 from .services import AccountingError
+
+
+def parse_date_or_none(value):
+    """Fecha de un filtro; si viene mal escrita o imposible (2020-99-99) se ignora en vez de romper."""
+    try:
+        return parse_date(value) if value else None
+    except ValueError:
+        return None
 
 
 class DisabledNoticeMixin:
@@ -32,10 +41,12 @@ class LedgerView(DisabledNoticeMixin, PanelPermissionRequiredMixin, TemplateView
             "lines__account", "lines__cost_center"
         )
         get = self.request.GET
-        if get.get("desde"):
-            qs = qs.filter(date__gte=get["desde"])
-        if get.get("hasta"):
-            qs = qs.filter(date__lte=get["hasta"])
+        desde = parse_date_or_none(get.get("desde"))
+        hasta = parse_date_or_none(get.get("hasta"))
+        if desde:
+            qs = qs.filter(date__gte=desde)
+        if hasta:
+            qs = qs.filter(date__lte=hasta)
         if get.get("q"):
             qs = qs.filter(description__icontains=get["q"])
         ctx["page"] = Paginator(qs, 30).get_page(get.get("page"))
@@ -128,7 +139,14 @@ class PendingView(PanelPermissionRequiredMixin, TemplateView):
         return super().get_context_data(pending=pending, **kwargs)
 
     def post(self, request):
-        report = services.reprocess(request.POST.getlist("keys") or None, user=request.user)
+        if request.POST.get("all") == "1":
+            keys = None  # «Reprocesar todos»: botón aparte, nunca por omisión
+        else:
+            keys = request.POST.getlist("keys")
+            if not keys:
+                messages.warning(request, "No tildaste ningún asiento. Tildá los que quieras reprocesar o usá «Reprocesar todos».")
+                return redirect("accounting:pending")
+        report = services.reprocess(keys, user=request.user)
         messages.success(
             request, f"Registramos {report.posted} asiento(s); quedan {report.still_pending} pendientes."
         )

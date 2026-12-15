@@ -15,7 +15,7 @@ from apps.alerts import services as alerts
 from apps.catalog.models import Variant
 from apps.customers.models import Customer
 from apps.integrations.models import Channel, ExternalRef
-from apps.integrations.services import find_by_external, link_external
+from apps.integrations.services import find_by_external, link_external, lock_entity
 from apps.sales.models import Payment, SalesDocument, SalesLine
 
 from . import listings
@@ -243,6 +243,10 @@ def upsert_order(order: dict, *, force: bool = False) -> tuple[SalesDocument, bo
     `force=True` (backfill de comisiones de M7) reconstruye aunque la fecha de actualización sea la misma.
     """
     order_key = f"order:{order['id']}"
+    # Dos locks, siempre en el mismo orden (clave del pack, después la orden): un pack con varias órdenes
+    # llegando a la vez no puede crear dos documentos.
+    lock_entity(CHANNEL, document_key(order))
+    lock_entity(CHANNEL, order_key)
     order_ref = (
         ExternalRef.objects.select_for_update()
         .filter(channel__code=CHANNEL, content_type__model="salesdocument", external_id=order_key)

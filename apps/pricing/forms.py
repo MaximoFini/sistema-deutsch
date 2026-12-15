@@ -1,25 +1,22 @@
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django import forms
 
 from apps.catalog.models import Rubro
+from apps.core.safe import MAX_MONEY, to_decimal
 from apps.purchasing.models import Supplier
+from apps.purchasing.numbers import parse_ar
 
 from .models import PriceList
 
 
 def parse_decimal(raw, label="El valor") -> Decimal:
-    """Acepta 1234.56, 1234,56 y 1.234,56."""
-    text = str(raw or "").strip().replace(" ", "")
-    if "," in text:
-        text = text.replace(".", "").replace(",", ".")
-    try:
-        value = Decimal(text)
-    except InvalidOperation:
-        raise forms.ValidationError(f"{label} no es un número.") from None
-    if not value.is_finite():
-        raise forms.ValidationError(f"{label} no es un número.")
-    return value
+    """Formato argentino: 1.234,56 · 1234,56 · 1234.56 · 1.500 (= mil quinientos). Ver `parse_ar`."""
+    return parse_ar(raw, label)
+
+
+MARGIN_MAX = Decimal("99999")  # el campo guarda hasta 99999,99
+PERCENT_MIN, PERCENT_MAX = Decimal("-100"), Decimal("1000")
 
 
 class DecimalText(forms.CharField):
@@ -40,6 +37,11 @@ class VariantPricingForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        for name, top in (("cost", MAX_MONEY), ("price", MAX_MONEY), ("margin_pct", MARGIN_MAX)):
+            value = data.get(name)
+            if value is not None and to_decimal(value, maximum=top, allow_negative=True) is None:
+                self.add_error(name, "El valor es demasiado grande.")
+                data[name] = None
         for name in ("cost", "margin_pct"):
             if data.get(name) is not None and data[name] < 0:
                 self.add_error(name, "No puede ser negativo.")
@@ -80,8 +82,19 @@ class MassUpdateForm(forms.Form):
         help_text="Solo los productos que le compraste a ese proveedor (según las compras cargadas).",
     )
 
+    def clean_value(self):
+        value = self.cleaned_data.get("value")
+        if value is None:
+            return value
+        if to_decimal(value, allow_negative=True) is None:
+            raise forms.ValidationError("El valor es demasiado grande.")
+        return value
+
     def clean(self):
         data = super().clean()
+        value, mode = data.get("value"), data.get("mode")
+        if value is not None and mode == "percent" and not (PERCENT_MIN < value <= PERCENT_MAX):
+            self.add_error("value", "El porcentaje tiene que ser mayor a -100 y como mucho 1000.")
         if data.get("target") == "price":
             plist = data.get("price_list")
             if plist is None:

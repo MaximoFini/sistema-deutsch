@@ -12,6 +12,7 @@ from django.views.generic import TemplateView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit import services as audit
+from apps.core.safe import to_int
 from apps.customers.models import Address
 from apps.sales import states
 from apps.sales.models import SalesDocument
@@ -223,10 +224,10 @@ class ActingPickView(PanelPermissionRequiredMixin, TemplateView):
         return ctx
 
     def post(self, request):
-        raw = request.POST.get("account") or ""
+        account_id = to_int(request.POST.get("account"))  # «²» y otros dígitos raros no son un número
         account = (
-            CustomerAccount.objects.select_related("customer").filter(pk=int(raw)).first()
-            if raw.isdigit()
+            CustomerAccount.objects.select_related("customer").filter(pk=account_id).first()
+            if account_id is not None and account_id < 2**31
             else None
         )
         if account is None:

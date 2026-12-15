@@ -25,6 +25,11 @@ NOT_IN_NAV = {
     "accounts:preferences",
     "accounts:whatsnew_seen",
     "accounts:user_create",
+    "kei:maintenance",  # acciones de la plataforma KEI (se llega desde su panel)
+    "kei:users",
+    "kei:user_create",
+    "kei:access_link",
+    "kei:user_toggle",
     "inventory:warehouse_create",  # se llega desde Depósitos
     "catalog:product_kind",  # se llega desde la ficha del producto
     "pricing:variant",  # se llega desde Costos y rentabilidad
@@ -164,7 +169,7 @@ def test_grupos_de_la_barra_lateral_por_rol(users_by_role):
     groups = {r: [g.group.key for g in Navigation(u, "/").groups] for r, u in users_by_role.items()}
     assert groups[DEPOSITO] == ["hoy", "pedidos", "preparacion", "catalogo"]
     assert groups[VENDEDOR] == ["hoy", "pedidos", "ml", "catalogo", "mayoristas"]
-    assert groups[ADMIN][-1] == "sistema" and len(groups[ADMIN]) == 11
+    assert groups[ADMIN][-1] == "sistema" and len(groups[ADMIN]) == 12
     assert "sistema" not in groups[VENTAS]
     # «Avisos» vive en la campana, no en la barra lateral.
     admin_items = [i.key for g in Navigation(users_by_role[ADMIN], "/").groups for i in g.items]
@@ -230,6 +235,8 @@ def test_paginas_principales_andan_con_el_esqueleto_nuevo(client, users_by_role)
     user = users_by_role[ADMIN]
     client.force_login(user)
     for item in navigation.all_items():
+        if not item.visible_for(user):  # p. ej. «Soporte KEI», solo para el equipo de la empresa de software
+            continue
         resp = client.get(item.url)
         assert resp.status_code == 200, item.url
         assert 'data-ui="v2"' in resp.content.decode(), item.url

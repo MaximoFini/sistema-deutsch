@@ -9,7 +9,7 @@ from apps.alerts import services as alerts
 from apps.catalog.models import Variant
 from apps.customers.models import Address, Customer
 from apps.integrations.models import Channel, ExternalRef
-from apps.integrations.services import find_by_external, link_external
+from apps.integrations.services import find_by_external, link_external, lock_entity
 from apps.sales.models import Payment, SalesDocument, SalesLine, Shipment
 
 from .client import CHANNEL
@@ -144,6 +144,7 @@ def _is_newer(ref: ExternalRef | None, order: dict) -> bool:
 
 @transaction.atomic
 def upsert_order(order: dict) -> SalesDocument:
+    lock_entity(CHANNEL, f"order:{order['id']}")  # evita pedidos duplicados por carrera
     ref = (
         ExternalRef.objects.select_for_update()
         .filter(channel__code=CHANNEL, content_type__model="salesdocument", external_id=str(order["id"]))
@@ -220,16 +221,23 @@ def upsert_order(order: dict) -> SalesDocument:
         external_reference=f"tn:{order.get('gateway') or ''}"[:100],
     )
 
-    document.shipments.all().delete()
+    # El envío se actualiza en el lugar (no se borra y recrea): conserva lo cargado en el sistema
+    # (bultos, etiqueta impresa, fecha de despacho, etc.). Los de TN no tienen external_id.
     if order.get("shipping_pickup_type") or order.get("shipping_option") or order.get("shipping_address"):
-        Shipment.objects.create(
-            document=document,
-            method=shipping_method(order),
-            carrier_name=text(order.get("shipping_option"))[:100],
-            tracking_number=(order.get("shipping_tracking_number") or "")[:100],
-            status=order.get("shipping_status") or "pending",
-            address=order.get("shipping_address") or None,
-        )
+        tn_fields = {
+            "method": shipping_method(order),
+            "carrier_name": text(order.get("shipping_option"))[:100],
+            "tracking_number": (order.get("shipping_tracking_number") or "")[:100],
+            "status": order.get("shipping_status") or "pending",
+            "address": order.get("shipping_address") or None,
+        }
+        shipment = document.shipments.filter(external_id="").order_by("pk").first()
+        if shipment is None:
+            Shipment.objects.create(document=document, **tn_fields)
+        else:
+            for key, value in tn_fields.items():
+                setattr(shipment, key, value)
+            shipment.save(update_fields=[*tn_fields, "updated_at"])
 
     previous = ref.extra if ref else {}
     link_external(

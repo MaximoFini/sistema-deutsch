@@ -246,6 +246,12 @@ def test_warehouse_screens(admin_client):
     admin_client.post(reverse("inventory:warehouse_toggle", args=[wh.pk]))
     wh.refresh_from_db()
     assert not wh.is_active
+    # Un depósito inactivo no puede ser el de reservas (auditoría de ventas, punto 18).
+    refused = admin_client.post(
+        reverse("inventory:warehouse_edit", args=[wh.pk]), {"code": "DEP2", "name": "D2", "is_default": "on"}
+    )
+    assert refused.status_code == 200 and not Warehouse.objects.get(pk=wh.pk).is_default
+    admin_client.post(reverse("inventory:warehouse_toggle", args=[wh.pk]))  # se reactiva
     admin_client.post(
         reverse("inventory:warehouse_edit", args=[wh.pk]), {"code": "DEP2", "name": "D2", "is_default": "on"}
     )

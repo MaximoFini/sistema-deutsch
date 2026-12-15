@@ -1,6 +1,8 @@
 """Mensajes postventa de Mercado Libre: guardar, conciliar y enviar."""
 
 import logging
+import uuid
+from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -48,17 +50,41 @@ def _text(m: dict) -> str:
     return text or ""
 
 
+def _adopt_local(external_id: str, thread: str, text: str) -> None:
+    """Un mensaje enviado cuyo id no pudimos leer quedó con id provisorio ("local-…"). Cuando llega el
+    real (sincronización o aviso de ML) se le pone ese id, así no queda duplicado."""
+    if Message.objects.filter(channel__code=CHANNEL, external_id=external_id).exists():
+        return
+    local = (
+        Message.objects.filter(
+            channel__code=CHANNEL,
+            thread_key=thread,
+            direction=Message.Direction.OUT,
+            external_id__startswith="local-",
+            text=text,
+        )
+        .order_by("sent_at", "pk")
+        .first()
+    )
+    if local is not None:
+        local.external_id = external_id
+        local.save(update_fields=["external_id"])
+
+
 def upsert_message(m: dict, seller_id: str) -> Message:
     thread = _thread_id(m)
     sender = str((m.get("from") or {}).get("user_id") or "")
     dates = m.get("message_date") or {}
+    direction = Message.Direction.OUT if sender == str(seller_id) else Message.Direction.IN
+    if direction == Message.Direction.OUT and thread:
+        _adopt_local(str(m["id"]), thread, _text(m))
     message, _ = Message.objects.update_or_create(
         channel=Channel.objects.get(code=CHANNEL),
         external_id=str(m["id"]),
         defaults={
             "thread_key": thread,
             "document": _document_for(thread) if thread else None,
-            "direction": Message.Direction.OUT if sender == str(seller_id) else Message.Direction.IN,
+            "direction": direction,
             "text": _text(m),
             "attachments": [
                 {
@@ -148,17 +174,49 @@ def send(client, document: SalesDocument, text: str, *, user, attachments=()) ->
         raise MessagingBlocked(
             f"Mercado Libre no permite enviar este mensaje{': ' + reason if reason else ''}."
         ) from exc
-    with transaction.atomic():
-        message = Message.objects.create(
-            channel=Channel.objects.get(code=CHANNEL),
-            external_id=str(result.get("id") or f"local-{timezone.now().timestamp()}"),
-            document=document,
-            thread_key=thread,
-            direction=Message.Direction.OUT,
-            text=text,
-            attachments=[{"filename": f} for f, _ in attachments],
-            sent_at=timezone.now(),
-            sent_by=user,
+    sent_at = timezone.now()
+    external_id = str((result or {}).get("id") or "")
+    if not external_id:
+        # ML no devolvió el id: se sincroniza el hilo para traer el mensaje real (con su id) en vez de
+        # inventar uno local que después se duplicaría con el que llega de ML.
+        try:
+            sync_thread(client, thread)
+        except Exception:  # noqa: BLE001  (el mensaje YA se envió: nada de esto puede fallar el envío)
+            logger.warning("No se pudo sincronizar el hilo %s después de enviar", thread, exc_info=True)
+        real = (
+            Message.objects.filter(
+                channel__code=CHANNEL,
+                thread_key=thread,
+                direction=Message.Direction.OUT,
+                text=text,
+                sent_by__isnull=True,
+            )
+            .exclude(external_id__startswith="local-")
+            .order_by("-sent_at", "-pk")
+            .first()
         )
+        if real is not None and real.sent_at and sent_at - real.sent_at < timedelta(minutes=5):
+            external_id = real.external_id
+    with transaction.atomic():
+        channel = Channel.objects.get(code=CHANNEL)
+        values = {
+            "document": document,
+            "thread_key": thread,
+            "direction": Message.Direction.OUT,
+            "text": text,
+            "attachments": [{"filename": f} for f, _ in attachments],
+            "sent_at": sent_at,
+            "sent_by": user,
+        }
+        if external_id:
+            # Si la sincronización/aviso ya guardó el mensaje, se completa con quién lo mandó (sin duplicar).
+            message, _ = Message.objects.update_or_create(
+                channel=channel, external_id=external_id, defaults=values
+            )
+        else:
+            # Último recurso: id provisorio. `upsert_message` lo reemplaza por el real cuando llegue.
+            message = Message.objects.create(
+                channel=channel, external_id=f"local-{uuid.uuid4().hex[:24]}", **values
+            )
         audit.record(user, "ml.message_sent", document, after={"text": text, "attachments": len(attachments)})
     return message

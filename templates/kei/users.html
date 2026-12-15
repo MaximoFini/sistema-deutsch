@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Usuarios · Plataforma KEI{% endblock %}
+{% block content %}
+<a href="{% url 'kei:dashboard' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Plataforma KEI</span></a>
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Usuarios de todos los roles</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'kei:user_create' %}" class="ui-btn ui-btn--primary">{% icon "plus" %}<span>Nuevo usuario</span></a></div>
+</div>
+{% include "ui/components/help.html" with text="Acá creás usuarios, incluidos los super administradores de KEI, que Deutsch no ve. «Generar enlace» arma un acceso de un solo uso para que la persona elija su contraseña: se lo pasás en mano si el email no llega. Nunca se muestra ni se guarda una contraseña." %}
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Usuarios internos</caption>
+  <thead><tr><th scope="col">Nombre</th><th scope="col">Email</th><th scope="col">Rol</th><th scope="col">Último ingreso</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr{% if not u.is_active %} class="ui-muted"{% endif %}>
+      <td class="ui-strong">{{ u.full_name }}</td>
+      <td>{{ u.email }}</td>
+      <td>{% if u.is_superuser %}{% chip "Super admin KEI" "info" "shield" %}{% else %}{{ u.groups.all.0.name|default:"—" }}{% endif %}</td>
+      <td>{% if u.last_login %}{{ u.last_login|date:"d/m/Y H:i" }}{% else %}nunca{% endif %}</td>
+      <td>{% if u.is_active %}{% chip "Activo" "success" "check" %}{% else %}{% chip "Desactivado" "neutral" "pause" %}{% endif %}</td>
+      <td class="ui-num">
+        <form method="post" action="{% url 'kei:access_link' u.pk %}" style="display:inline">{% csrf_token %}<input type="hidden" name="modo" value="enlace"><button class="ui-btn ui-btn--ghost ui-btn--sm">Generar enlace</button></form>
+        <form method="post" action="{% url 'kei:access_link' u.pk %}" style="display:inline">{% csrf_token %}<input type="hidden" name="modo" value="email"><button class="ui-btn ui-btn--ghost ui-btn--sm">Enviar por email</button></form>
+        {% if u != request.user %}<form method="post" action="{% url 'kei:user_toggle' u.pk %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--ghost ui-btn--sm"{% if u.is_active %} data-confirm="{{ u.full_name }} no va a poder entrar hasta que la reactives."{% endif %}>{% if u.is_active %}Desactivar{% else %}Reactivar{% endif %}</button></form>{% endif %}
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="6">{% include "ui/components/empty.html" with title="Todavía no hay usuarios" %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,6 +1,6 @@
-from decimal import Decimal, InvalidOperation
-
 from django import forms
+
+from apps.purchasing.numbers import parse_ar
 
 from .models import Account, AccountingSettings, CostCenter
 
@@ -79,11 +79,9 @@ class ManualEntryForm(forms.Form):
             amounts = []
             for key in ("debit", "credit"):
                 raw = (data.get(f"{key}_{i}") or "0").strip()
-                if "," in raw:  # 1.234,56 → 1234.56
-                    raw = raw.replace(".", "").replace(",", ".")
-                try:
-                    amounts.append(Decimal(raw))
-                except InvalidOperation:
+                try:  # formato argentino: 1.234,56 · 1234,56 · 1.500 (= mil quinientos)
+                    amounts.append(parse_ar(raw, f"Fila {i + 1}: el importe"))
+                except forms.ValidationError:
                     raise forms.ValidationError(f"Fila {i + 1}: el importe no es un número.") from None
             center = (
                 CostCenter.objects.filter(pk=data.get(f"center_{i}")).first()

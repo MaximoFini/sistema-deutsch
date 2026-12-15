@@ -21,6 +21,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from apps.audit import services as audit
 from apps.core.company import format_cuit, get_company
+from apps.core.safe import MAX_MONEY, MAX_QUANTITY
 
 from . import calc
 from .constants import DOC_LABELS, TAXED_RATES, is_credit_note
@@ -110,6 +111,10 @@ def _validate(supplier, fields, lines) -> list[str]:
             errors.append(f"Línea {i}: la cantidad tiene que ser mayor a 0.")
         if ln["unit_cost"] < 0:
             errors.append(f"Línea {i}: el costo no puede ser negativo.")
+        if ln["quantity"] > MAX_QUANTITY:
+            errors.append(f"Línea {i}: la cantidad es demasiado grande.")
+        if ln["unit_cost"] > MAX_MONEY:
+            errors.append(f"Línea {i}: el costo es demasiado grande.")
         if not (0 <= ln["bonus_pct"] <= 100):
             errors.append(f"Línea {i}: la bonificación va de 0 a 100 %.")
         if ln["vat_rate"] not in (ZERO, *TAXED_RATES):
@@ -118,6 +123,10 @@ def _validate(supplier, fields, lines) -> list[str]:
         total += net + calc.line_vat(net, ln["vat_rate"])
     if lines and total <= 0:
         errors.append("El total de la orden tiene que ser mayor a 0.")
+    if total > MAX_MONEY:
+        errors.append("El total de la orden supera el máximo permitido.")
+    if rate is not None and Decimal(rate) > Decimal("9999999999"):
+        errors.append("El tipo de cambio es demasiado grande.")
     return errors
 
 

@@ -6,6 +6,7 @@ No tocan el stock del sistema: el stock refleja Contabilium y el ajuste se hace 
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from apps.alerts import services as alerts
@@ -22,7 +23,45 @@ class ReturnError(Exception):
     pass
 
 
+def _line_key(line: SalesLine):
+    return ("v", line.variant_id) if line.variant_id else ("s", line.sku_snapshot or line.description_snapshot)
+
+
+def _filter_key(key):
+    return {"variant_id": key[1]} if key[0] == "v" else {"variant__isnull": True, "sku_snapshot": key[1]}
+
+
+def _already_received(order: SalesDocument, line: SalesLine, exclude=None) -> Decimal:
+    """Unidades de esa línea que ya llegaron en OTRAS devoluciones recibidas del mismo pedido."""
+    qs = SalesLine.objects.filter(
+        document__doc_type=SalesDocument.DocType.RETURN,
+        document__related_document=order,
+        document__status=RECEIVED,
+        **_filter_key(_line_key(line)),
+    )
+    if exclude is not None:
+        qs = qs.exclude(document=exclude)
+    return Decimal(qs.aggregate(t=Sum("quantity"))["t"] or 0)
+
+
+def _ordered(order: SalesDocument, line: SalesLine) -> Decimal:
+    total = order.lines.filter(**_filter_key(_line_key(line))).aggregate(t=Sum("quantity"))["t"]
+    return Decimal(total or 0)
+
+
+def remaining_to_return(order: SalesDocument, line: SalesLine, exclude=None) -> Decimal:
+    """Lo que todavía se puede devolver de esa línea: lo del pedido menos lo ya recibido en otras devoluciones."""
+    return max(Decimal(0), _ordered(order, line) - _already_received(order, line, exclude))
+
+
 def _new_return(order: SalesDocument, source: str, claim=None, lines=None) -> SalesDocument:
+    wanted = []
+    for line in lines if lines is not None else order.lines.all():
+        quantity = min(Decimal(line.quantity), remaining_to_return(order, line))
+        if quantity > 0:  # lo que ya se devolvió completo no se vuelve a esperar
+            wanted.append((line, quantity))
+    if not wanted:
+        raise ReturnError("Este pedido ya tiene devueltas todas sus unidades: no queda nada por devolver.")
     doc = SalesDocument.objects.create(
         doc_type=SalesDocument.DocType.RETURN,
         channel=order.channel,
@@ -32,13 +71,13 @@ def _new_return(order: SalesDocument, source: str, claim=None, lines=None) -> Sa
         related_document=order,
         channel_reference=f"Dev. {order.channel_reference or order.number}"[:60],
     )
-    for line in lines if lines is not None else order.lines.all():
+    for line, quantity in wanted:
         SalesLine.objects.create(
             document=doc,
             variant=line.variant,
             sku_snapshot=line.sku_snapshot,
             description_snapshot=line.description_snapshot,
-            quantity=line.quantity,
+            quantity=quantity,
             unit_price=line.unit_price,
         )
     doc.recalculate_totals()
@@ -54,7 +93,10 @@ def ensure_expected_for_claim(claim) -> SalesDocument | None:
     existing = ReturnInfo.objects.filter(claim=claim).select_related("document").first()
     if existing:
         return existing.document
-    return _new_return(claim.document, ReturnInfo.Source.ML_CLAIM, claim=claim)
+    try:
+        return _new_return(claim.document, ReturnInfo.Source.ML_CLAIM, claim=claim)
+    except ReturnError:
+        return None  # el pedido ya se devolvió completo: no hay nada que esperar
 
 
 def pending_expected(order: SalesDocument) -> SalesDocument | None:
@@ -90,7 +132,7 @@ def create_expected(order: SalesDocument, *, user, lines=None, request=None) -> 
 
 
 def validate_quantity(line: SalesLine, quantity) -> None:
-    """Entero, mayor a 0 y no más de lo esperado en esa línea."""
+    """Entero, mayor a 0 y no más de lo esperado en esa línea ni de lo que queda por devolver del pedido."""
     sku = line.sku_snapshot or line.description_snapshot
     try:
         quantity = Decimal(quantity)
@@ -104,6 +146,22 @@ def validate_quantity(line: SalesLine, quantity) -> None:
         raise ReturnError(
             f"De {sku} se esperaba {Decimal(line.quantity).normalize():f}: no se puede registrar más cantidad que la esperada."
         )
+    return_doc = line.document
+    order = return_doc.related_document if return_doc.doc_type == SalesDocument.DocType.RETURN else None
+    if order is not None:
+        remaining = remaining_to_return(order, line, exclude=return_doc)
+        if quantity > remaining:
+            raise ReturnError(
+                f"De {sku} ya se recibieron otras devoluciones y solo quedan {remaining.normalize():f} por devolver "
+                "de este pedido: no se puede registrar más."
+            )
+
+
+def _info_locked(return_doc: SalesDocument) -> ReturnInfo:
+    try:
+        return ReturnInfo.objects.select_for_update().get(document=return_doc)
+    except ReturnInfo.DoesNotExist:
+        raise ReturnError("Esta devolución no tiene datos de recepción.") from None
 
 
 @transaction.atomic
@@ -116,7 +174,7 @@ def receive(
     request=None,
 ) -> None:
     """`received`: (línea de la devolución, cantidad recibida, condición resellable|damaged)."""
-    info = ReturnInfo.objects.select_for_update().get(document=return_doc)
+    info = _info_locked(return_doc)
     if info.received_at:
         raise ReturnError("Esta devolución ya fue registrada como recibida.")
     detail = []
@@ -125,7 +183,7 @@ def receive(
             raise ReturnError("Esa línea no es de esta devolución. Recargá la página y probá de nuevo.")
         if condition not in ("resellable", "damaged"):
             raise ReturnError("Indicá si cada producto es apto para reventa o está dañado.")
-        validate_quantity(line, quantity)
+        validate_quantity(line, quantity)  # contra lo esperado y contra lo ya recibido del pedido
         line.quantity = Decimal(quantity)
         line.condition = condition
         line.save()
@@ -176,7 +234,7 @@ def receive_unexpected(
 
 @transaction.atomic
 def mark_adjusted(return_doc: SalesDocument, *, user, request=None) -> None:
-    info = ReturnInfo.objects.select_for_update().get(document=return_doc)
+    info = _info_locked(return_doc)
     if not info.received_at:
         raise ReturnError("Primero hay que registrar la recepción.")
     if info.adjusted_in_contabilium:

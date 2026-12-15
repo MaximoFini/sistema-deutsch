@@ -9,12 +9,25 @@ from apps.wholesale.panel_urls import customer_urlpatterns, order_urlpatterns, s
 
 admin.site.site_header = "Sistema Deutsch · soporte técnico"
 
+
+def _admin_login(request, extra_context=None):
+    """El ingreso al admin pasa por el login del panel (con su bloqueo y su verificación en dos pasos)."""
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    from django.utils.http import urlencode
+
+    return redirect(f"{reverse('accounts:login')}?{urlencode({'next': request.get_full_path()})}")
+
+
+admin.site.login = _admin_login
+
 urlpatterns = [
     path("health/", health, name="health"),
     path("soporte/", admin.site.urls),  # Django admin: solo superusuarios (Kei)
     path("hooks/tiendanube/privacy/", include((tn_privacy_urlpatterns, "tn_privacy"))),
     path("hooks/", include((webhook_urlpatterns, "hooks"))),
     path("cuenta/", include("apps.accounts.urls")),
+    path("plataforma/", include("apps.kei.urls")),
     path("auditoria/", include("apps.audit.urls")),
     path("avisos/", include("apps.alerts.urls")),
     path("pedidos/", include("apps.sales.urls")),

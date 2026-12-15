@@ -3,7 +3,7 @@
 
 import json
 
-from cryptography.fernet import Fernet, MultiFernet
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from django.conf import settings
 
 from .models import Channel, ChannelCredential
@@ -25,7 +25,15 @@ def encrypt(data: dict) -> bytes:
 
 
 def decrypt(token: bytes) -> dict:
-    return json.loads(_fernet().decrypt(bytes(token)).decode())
+    """Si la clave cambió (o es inválida) o el dato está dañado, no se puede leer: se trata como
+    "sin credenciales" (hay que reconectar el canal) en lugar de dar un 500."""
+    try:
+        return json.loads(_fernet().decrypt(bytes(token)).decode())
+    except (InvalidToken, ValueError, TypeError) as exc:
+        raise CredentialsMissing(
+            "No se pudieron descifrar las credenciales del canal: la clave FIELD_ENCRYPTION_KEY cambió o "
+            "es inválida. Hay que reconectar el canal."
+        ) from exc
 
 
 def save(channel: Channel | str, data: dict, expires_at=None) -> None:

@@ -5,10 +5,12 @@ from django.db.models import Exists, OuterRef, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
+from apps.core.safe import to_int
 from apps.integrations.models import Channel, ExternalRef
 from apps.pricing import services as pricing
 from apps.pricing.models import PriceList
@@ -72,7 +74,8 @@ class VariantListView(PanelPermissionRequiredMixin, ListView):
             qs = qs.exclude(Exists(linked.filter(listing__channel__code="contabilium")))
         elif filtro == "revisar":
             qs = qs.filter(needs_review=True)
-        if rubro := self.request.GET.get("rubro"):
+        rubro = to_int(self.request.GET.get("rubro"))
+        if rubro is not None and rubro < 2**31:
             qs = qs.filter(Q(product__rubro_id=rubro) | Q(product__rubro__parent_id=rubro))
         return _search(qs, self.request.GET.get("q"))
 
@@ -107,8 +110,9 @@ class VariantDetailView(PanelPermissionRequiredMixin, DetailView):
         )
         ctx["ml_rows"] = [r for r in rows if r.listing.channel.code == "mercadolibre"]
         ctx["cb_rows"] = [r for r in rows if r.listing.channel.code == "contabilium"]
-        ctx["price_minorista"] = pricing.current_price(PriceList.objects.get(code="MINORISTA"), v)
-        ctx["price_mayorista"] = pricing.current_price(PriceList.objects.get(code="MAYORISTA"), v)
+        for key, code in (("price_minorista", "MINORISTA"), ("price_mayorista", "MAYORISTA")):
+            plist = PriceList.objects.filter(code=code).first()  # si la lista no existe, no hay precio (no rompe)
+            ctx[key] = pricing.current_price(plist, v) if plist else None
         ctx["stock_level"] = v.stock_levels.filter(warehouse__is_default=True).first()
         return ctx
 
@@ -160,14 +164,20 @@ class LinkView(PanelPermissionRequiredMixin, View):
 
     def post(self, request, pk):
         row = get_object_or_404(ListingVariation.objects.select_related("listing__channel", "variant"), pk=pk)
-        back = request.POST.get("next") or "catalog:unlinked"
+        target = request.POST.get("next") or ""
+        back = (
+            target
+            if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()})
+            else "catalog:unlinked"
+        )
         if request.POST.get("action") == "unlink":
             linking.unlink_manual(row, user=request.user, request=request)
             messages.success(
                 request, f"Desvinculado {row.listing.external_id}. No se va a volver a vincular solo."
             )
             return redirect(back)
-        variant = get_object_or_404(Variant, pk=request.POST.get("variant"))
+        variant_id = to_int(request.POST.get("variant"))
+        variant = get_object_or_404(Variant, pk=variant_id if variant_id is not None and variant_id < 2**31 else None)
         if row.variant_id and row.variant_id != variant.pk and request.POST.get("confirm") != "1":
             messages.error(
                 request,

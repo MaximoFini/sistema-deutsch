@@ -1,5 +1,7 @@
 """Clientes de la tienda: CUIT, registro, aprobación, cuenta corriente y suspensión (US-2)."""
 
+import hashlib
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
@@ -145,6 +147,15 @@ def invitation_request_allowed(ip: str | None) -> bool:
     return _bucket_allowed(f"store-invite:{ip}", settings.STORE_INVITATION_REQUESTS_PER_IP_HOUR)
 
 
+def password_reset_allowed(ip: str | None, email: str = "") -> bool:
+    """Recuperación de contraseña: tope por IP y por email (para no usar la tienda como cañón de emails)."""
+    per_hour = getattr(settings, "STORE_PASSWORD_RESETS_PER_HOUR", 5)
+    ok_ip = _bucket_allowed(f"store-reset-ip:{ip}", per_hour) if ip else True
+    digest = hashlib.sha256((email or "").strip().lower().encode()).hexdigest()[:24]
+    ok_email = _bucket_allowed(f"store-reset-em:{digest}", per_hour) if email else True
+    return ok_ip and ok_email
+
+
 # ── Registro ─────────────────────────────────────────────────────────────────
 
 
@@ -253,9 +264,26 @@ def _fill_customer(
         address.save()
 
 
+def link_candidate(account: CustomerAccount) -> Customer | None:
+    """El cliente ya cargado con el mismo CUIT al que se vincularía la cuenta (sin tocar nada)."""
+    if account.customer_id:
+        return None
+    return Customer.objects.filter(tax_id=account.cuit, store_account__isnull=True).order_by("id").first()
+
+
+def emails_match(customer_email: str, account_email: str) -> bool:
+    """El CUIT por sí solo es público: solo se vincula sin preguntar si además coincide el email."""
+    return bool(customer_email) and customer_email.strip().lower() == (account_email or "").strip().lower()
+
+
 @transaction.atomic
-def approve(account: CustomerAccount, *, user, request=None) -> Customer:
-    """Aprueba: vincula el cliente existente con ese CUIT (completando lo vacío) o crea uno mayorista."""
+def approve(account: CustomerAccount, *, user, request=None, confirm_link: bool = False) -> Customer:
+    """Aprueba: vincula el cliente existente con ese CUIT (completando lo vacío) o crea uno mayorista.
+
+    El CUIT es un dato público: alguien podría registrarse con el CUIT de un cliente real y quedar
+    vinculado a su historial. Por eso solo se vincula si el email del registro coincide con el del
+    cliente; si no, hay que confirmar a mano (`confirm_link`) después de comparar los emails.
+    """
     _require(user)
     account = CustomerAccount.objects.select_for_update().select_related("user").get(pk=account.pk)
     if account.status not in (CustomerAccount.Status.PENDING, CustomerAccount.Status.REJECTED):
@@ -270,6 +298,12 @@ def approve(account: CustomerAccount, *, user, request=None) -> Customer:
             .first()
         )
         linked = customer is not None
+        if linked and not confirm_link and not emails_match(customer.email, account.user.email):
+            raise AccountError(
+                f"Ya hay un cliente cargado con este CUIT ({customer}) pero con otro email "
+                f"({customer.email or 'sin email'} contra {account.user.email} del registro). "
+                "Comparalos: si es la misma empresa, marcá «Confirmo que es el mismo cliente» y aprobá de nuevo."
+            )
         if customer is None:
             if Customer.objects.filter(tax_id=account.cuit, store_account__isnull=False).exists():
                 raise AccountError("Ya hay otra cuenta de la tienda vinculada a un cliente con ese CUIT.")

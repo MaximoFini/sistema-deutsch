@@ -4,6 +4,7 @@ from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, Set
 from django.urls import reverse
 from django.utils.html import format_html
 
+from apps.accounts.mixins import is_store_customer
 from apps.fulfillment.models import Carrier
 
 from . import accounts
@@ -49,6 +50,17 @@ class StoreLoginForm(StoreFormMixin, AuthenticationForm):
         super().__init__(*args, **kwargs)
         self.fields["username"].label = "Email"
         self.fields["username"].widget.attrs.update({"autocomplete": "email", "inputmode": "email"})
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        # Un usuario interno (sin cuenta de cliente) entra por el panel, no por la tienda: mismo mensaje
+        # genérico que una contraseña incorrecta, para no revelar que el email existe.
+        if not is_store_customer(user):
+            raise forms.ValidationError(
+                self.error_messages["invalid_login"],
+                code="invalid_login",
+                params={"username": self.username_field.verbose_name},
+            )
 
 
 class StorePasswordResetForm(StoreFormMixin, PasswordResetForm):

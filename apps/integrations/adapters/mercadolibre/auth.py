@@ -18,6 +18,7 @@ from django.utils import timezone
 from apps.alerts import services as alerts
 from apps.audit import services as audit
 from apps.integrations import credentials
+from apps.integrations.http import ChannelHTTPError
 from apps.integrations.models import Channel, ChannelCredential
 
 logger = logging.getLogger(__name__)
@@ -113,12 +114,38 @@ def exchange_code(code: str) -> dict:
         )
         logger.warning("Mercado Libre rechazó el código (%s): %s", response.status_code, detail)
         raise OAuthError(CODE_REJECTED)
-    return response.json()
+    try:
+        data = response.json()
+    except ValueError as exc:
+        logger.warning("Mercado Libre devolvió una respuesta que no es JSON al pedir el token")
+        raise OAuthError(UNAVAILABLE) from exc
+    if not isinstance(data, dict):
+        raise OAuthError(UNAVAILABLE)
+    return data
+
+
+def _previous_user_id() -> str | None:
+    try:
+        return str(credentials.get(CHANNEL).get("user_id") or "") or None
+    except credentials.CredentialsMissing:
+        return None
 
 
 def connect(*, code: str, actor, request=None) -> dict:
+    try:
+        return _connect(code=code, actor=actor, request=request)
+    except OAuthError:
+        raise
+    except (ValueError, KeyError, TypeError, ChannelHTTPError) as exc:
+        logger.warning("Respuesta inesperada de Mercado Libre al conectar: %s: %s", type(exc).__name__, exc)
+        raise OAuthError(CODE_REJECTED) from exc
+
+
+def _connect(*, code: str, actor, request=None) -> dict:
     data = exchange_code(code)
     cred = _to_credential(data)
+    previous = _previous_user_id()
+    cred_changed = bool(previous and previous != cred["user_id"])
     with transaction.atomic():
         credentials.save(CHANNEL, cred, expires_at=cred["expires_at"])
         Channel.objects.filter(code=CHANNEL).update(is_active=True)
@@ -127,9 +154,21 @@ def connect(*, code: str, actor, request=None) -> dict:
             "integration.connected",
             Channel.objects.get(code=CHANNEL),
             request=request,
-            after={"user_id": cred["user_id"], "scope": cred["scope"]},
+            after={"user_id": cred["user_id"], "previous_user_id": previous, "scope": cred["scope"]},
         )
-    return cred
+    if cred_changed:
+        # No se bloquea la reconexión, pero queda a la vista: pasó a otra cuenta de vendedor.
+        alerts.emit(
+            "integration.disconnected",
+            title="Mercado Libre se reconectó con OTRA cuenta",
+            body=(
+                f"Antes estaba el vendedor {previous} y ahora el {cred['user_id']}. Si no era lo esperado, "
+                "reconectá con la cuenta correcta desde Integraciones."
+            ),
+            link_url="/integraciones/",
+            dedupe_key=f"ml-account-changed:{previous}->{cred['user_id']}:{timezone.localdate():%Y%m%d}",
+        )
+    return {**cred, "account_changed": cred_changed}
 
 
 def _remaining(data: dict) -> timedelta:

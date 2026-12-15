@@ -167,9 +167,14 @@ def refresh_open(client) -> dict:
 def _unzip(content: bytes) -> bytes:
     if content[:2] != b"PK":
         return content
-    with zipfile.ZipFile(io.BytesIO(content)) as zf:
-        name = next(n for n in zf.namelist() if not n.endswith("/"))
-        return zf.read(name)
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            name = next((n for n in zf.namelist() if not n.endswith("/")), None)
+            if name is None:
+                raise LabelNotReady("Mercado Libre devolvió un archivo de etiquetas vacío. Probá de nuevo en un rato.")
+            return zf.read(name)
+    except zipfile.BadZipFile as exc:
+        raise LabelNotReady("Mercado Libre devolvió un archivo de etiquetas dañado. Probá de nuevo en un rato.") from exc
 
 
 def get_label(client, shipment: Shipment, fmt: str | None = None) -> bytes:

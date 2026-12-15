@@ -15,6 +15,7 @@ from django.views.generic import DetailView, ListView, TemplateView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.catalog.models import Variant
+from apps.core.safe import csv_safe, to_int
 from apps.customers.models import Customer, sellers
 
 from . import quotes
@@ -30,6 +31,12 @@ def _date(value):
         return datetime.strptime(value, "%Y-%m-%d").date()
     except (TypeError, ValueError):
         return None
+
+
+def _pk(value) -> int | None:
+    """Id de un parámetro de URL o formulario: solo dígitos y que quepa en un entero de la base."""
+    number = to_int(value)
+    return number if number is not None and number < 2**31 else None
 
 
 def _dec(value, default=None):
@@ -61,8 +68,8 @@ class QuoteListView(PanelPermissionRequiredMixin, ListView):
         if f["q"]:
             q = f["q"]
             cond = Q(customer__legal_name__icontains=q) | Q(title__icontains=q)
-            if q.isdigit():
-                cond |= Q(number=int(q))
+            if (number := _pk(q)) is not None:
+                cond |= Q(number=number)
             qs = qs.filter(cond)
         today = timezone.localdate()
         open_states = (Quote.Status.DRAFT, Quote.Status.SENT, Quote.Status.APPROVED)
@@ -70,8 +77,9 @@ class QuoteListView(PanelPermissionRequiredMixin, ListView):
             qs = qs.filter(status__in=open_states, valid_until__lt=today)
         elif f["estado"] in Quote.Status.values:
             qs = qs.filter(status=f["estado"])
-        if f["vendedor"].isdigit():
-            qs = qs.filter(seller_id=int(f["vendedor"]))
+        if f["vendedor"]:
+            seller_id = _pk(f["vendedor"])
+            qs = qs.filter(seller_id=seller_id) if seller_id is not None else qs.none()
         if _date(f["desde"]):
             qs = qs.filter(issued_on__gte=_date(f["desde"]))
         if _date(f["hasta"]):
@@ -96,9 +104,9 @@ class QuoteListView(PanelPermissionRequiredMixin, ListView):
                 [
                     f"{q.number:08d}",
                     q.issued_on.isoformat(),
-                    q.customer.legal_name,
+                    csv_safe(q.customer.legal_name),
                     q.display_status,
-                    str(q.seller or ""),
+                    csv_safe(str(q.seller or "")),
                     q.valid_until.isoformat(),
                     str(q.taxed_net + q.untaxed_net),
                     str(q.vat_total),
@@ -197,7 +205,7 @@ class QuoteFormView(PanelPermissionRequiredMixin, View):
         return render(request, self.template, self.context())
 
     def parse(self, p):
-        customer = Customer.objects.filter(pk=p.get("customer_id") or 0).first()
+        customer = Customer.objects.filter(pk=_pk(p.get("customer_id")) or 0).first()
         lines = []
         rows = zip(
             p.getlist("variant_id"),
@@ -211,7 +219,7 @@ class QuoteFormView(PanelPermissionRequiredMixin, View):
         for vid, desc, qty, price, disc, vat in rows:
             if not (vid or desc.strip() or str(price).strip()):
                 continue
-            variant = Variant.objects.select_related("product").filter(pk=vid).first() if vid else None
+            variant = Variant.objects.select_related("product").filter(pk=_pk(vid) or 0).first() if vid else None
             if vid and variant is None:
                 raise QuoteError("Uno de los productos ya no está en el catálogo. Sacalo y buscalo de nuevo.")
             lines.append(
@@ -225,8 +233,8 @@ class QuoteFormView(PanelPermissionRequiredMixin, View):
                 )
             )
         seller = None
-        if p.get("seller", "").isdigit():
-            seller = sellers().filter(pk=int(p["seller"])).first()
+        if (seller_id := _pk(p.get("seller"))) is not None:
+            seller = sellers().filter(pk=seller_id).first()
         issued_on = _date(p.get("issued_on")) or timezone.localdate()
         valid_until = _date(p.get("valid_until")) or quotes.default_valid_until(issued_on)
         return {
@@ -326,7 +334,7 @@ class QuoteProductSearchView(PanelPermissionRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         q = self.request.GET.get("q", "").strip()
-        customer = Customer.objects.filter(pk=self.request.GET.get("customer_id") or 0).first()
+        customer = Customer.objects.filter(pk=_pk(self.request.GET.get("customer_id")) or 0).first()
         rows = []
         if len(q) >= 2:
             variants = (

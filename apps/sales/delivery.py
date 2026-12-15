@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import DataError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -20,11 +20,15 @@ from apps.audit import services as audit
 from apps.catalog.models import Variant
 from apps.customers.models import Customer
 
+from . import states
 from .models import DeliveryNote, DeliveryNoteLine, Quote, SalesDocument, SalesLine
 from .numbering import next_counter
 from .templatetags.orders import address_text
 
 DEFAULT_POINT_OF_SALE = 1
+MAX_POINT_OF_SALE = 32767  # el campo de la base es un entero corto
+MAX_PACKAGES = 50
+MAX_QUANTITY = Decimal("999999")
 
 
 class DeliveryNoteError(Exception):
@@ -82,6 +86,17 @@ def suggested_address(customer: Customer | None, order: SalesDocument | None = N
     return ""
 
 
+def clean_packages(value) -> int:
+    """Bultos del remito: un entero de 1 a 50."""
+    try:
+        packages = 1 if value in (None, "") else int(value)
+    except (TypeError, ValueError):
+        raise DeliveryNoteError("Los bultos tienen que ser un número entero.") from None
+    if not 1 <= packages <= MAX_PACKAGES:
+        raise DeliveryNoteError(f"Los bultos tienen que ser entre 1 y {MAX_PACKAGES}.")
+    return packages
+
+
 def _validate(address: str, lines: list[NoteLineInput]) -> None:
     if not address.strip():
         raise DeliveryNoteError("Falta el domicilio de entrega.")
@@ -90,12 +105,22 @@ def _validate(address: str, lines: list[NoteLineInput]) -> None:
     for i, line in enumerate(lines, start=1):
         if Decimal(line.quantity) <= 0:
             raise DeliveryNoteError(f"Línea {i}: la cantidad tiene que ser mayor a 0.")
+        if Decimal(line.quantity) > MAX_QUANTITY:
+            raise DeliveryNoteError(f"Línea {i}: la cantidad no puede superar {MAX_QUANTITY:,.0f}.")
         if not (line.description or line.variant or line.order_line):
             raise DeliveryNoteError(f"Línea {i}: falta la descripción.")
 
 
+def create_delivery_note(**kwargs) -> DeliveryNote:
+    """Emite el remito. Un número que no entra en la base se informa como error claro (no un 500)."""
+    try:
+        return _create_delivery_note(**kwargs)
+    except (ArithmeticError, DataError):
+        raise DeliveryNoteError("Algún número del remito es demasiado grande. Revisalo.") from None
+
+
 @transaction.atomic
-def create_delivery_note(
+def _create_delivery_note(
     *,
     customer: Customer,
     address: str,
@@ -115,8 +140,13 @@ def create_delivery_note(
         raise PermissionDenied
     if customer is None:
         raise DeliveryNoteError("Falta el cliente.")
-    if point_of_sale < 1:
-        raise DeliveryNoteError("El punto de venta tiene que ser 1 o más.")
+    if not 1 <= point_of_sale <= MAX_POINT_OF_SALE:
+        raise DeliveryNoteError(f"El punto de venta tiene que ser un número entre 1 y {MAX_POINT_OF_SALE}.")
+    packages = clean_packages(packages)
+    if order is not None and (order.is_historical or order.status == states.CANCELLED):
+        raise DeliveryNoteError(
+            "No se emiten remitos de un pedido cancelado ni de un pedido histórico importado."
+        )
     _validate(address, lines)
     # Un pedido no se puede remitir de más: se compara contra lo pendiente, con las filas bloqueadas.
     asked: dict[int, Decimal] = {}
@@ -139,7 +169,7 @@ def create_delivery_note(
         address=address.strip()[:300],
         sales_condition=sales_condition.strip(),
         transport=transport.strip(),
-        packages=max(1, int(packages or 1)),
+        packages=packages,
         notes=notes.strip(),
         order=order,
         quote=quote,
@@ -203,7 +233,7 @@ def update_header(
         raise DeliveryNoteError("Falta el domicilio de entrega.")
     note.address = address.strip()[:300]
     note.sales_condition, note.transport = sales_condition.strip(), transport.strip()
-    note.packages, note.notes = max(1, int(packages or 1)), notes.strip()
+    note.packages, note.notes = clean_packages(packages), notes.strip()
     note.save()
     audit.record(user, "delivery_note.updated", note, request=request)
     return note

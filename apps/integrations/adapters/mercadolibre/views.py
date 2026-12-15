@@ -31,6 +31,12 @@ def _finish(request, code: str, state: str):
 
     ml_import_listings.defer()
     ml_import_orders.defer()
+    if cred.get("account_changed"):
+        messages.warning(
+            request,
+            "Atención: se conectó una cuenta de vendedor DISTINTA a la que estaba antes. Si no era lo "
+            "esperado, reconectá con la cuenta correcta.",
+        )
     messages.success(
         request,
         f"Mercado Libre conectado (vendedor {cred['user_id']}). Se están importando publicaciones y ventas de 30 días.",

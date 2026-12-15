@@ -4,7 +4,8 @@
 <a href="{% url 'sales:list' %}" class="text-sm underline">← Pedidos</a>
 <h1 class="mb-1 mt-2 text-xl font-semibold">Nuevo pedido manual</h1>
 <p class="mb-4 text-sm text-stone-600">Para pedidos que no vienen de ningún canal. Los de clientes mayoristas se cargan desde la tienda mayorista.</p>
-<form method="post" class="grid gap-4 text-sm">{% csrf_token %}
+<form method="post" class="grid gap-4 text-sm" data-once onsubmit="if(this.dataset.sent){return false}this.dataset.sent='1';var f=this;setTimeout(function(){f.querySelectorAll('button').forEach(function(b){b.disabled=true})},0);setTimeout(function(){delete f.dataset.sent;f.querySelectorAll('button').forEach(function(b){b.disabled=false})},8000)">{% csrf_token %}
+  {% if order_token %}<input type="hidden" name="order_token" value="{{ order_token }}">{% endif %}
   <section class="rounded-lg border border-stone-200 bg-white p-4">
     <h2 class="mb-2 font-semibold">Cliente</h2>
     <input type="hidden" name="customer_id" id="customer_id" value="{{ form.customer_id|default:'' }}">
@@ -61,7 +62,7 @@
 <template id="line_tpl">
   <tr class="border-t border-stone-100">
     <td class="py-1"><input type="hidden" name="variant_id"><span class="font-mono text-xs" data-sku></span> <span data-name></span></td>
-    <td><input name="quantity" value="1" type="number" min="1" step="1" inputmode="numeric" class="w-20 rounded border border-stone-300 px-2 py-1"></td>
+    <td><input name="quantity" value="1" type="number" min="1" max="999999" step="1" inputmode="numeric" class="w-20 rounded border border-stone-300 px-2 py-1"></td>
     <td><input name="price" inputmode="decimal" class="w-32 rounded border border-stone-300 px-2 py-1"></td>
     <td><button type="button" class="text-xs underline" data-remove>Quitar</button></td>
   </tr>

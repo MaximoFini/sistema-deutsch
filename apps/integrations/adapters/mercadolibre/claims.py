@@ -2,6 +2,8 @@
 
 import logging
 
+from django.utils import timezone
+
 from apps.alerts import services as alerts
 from apps.conversations.models import Claim
 from apps.integrations.http import ChannelHTTPError
@@ -77,7 +79,7 @@ def upsert_claim(client, c: dict) -> Claim:
         alerts.emit(
             "ml.claim_opened",
             title=f"Reclamo de Mercado Libre en la venta {order_id or claim.external_id}",
-            body=f"Motivo: {reason or 'sin detalle'}. Responder antes de {due:%d/%m %H:%M}."
+            body=f"Motivo: {reason or 'sin detalle'}. Responder antes de {timezone.localtime(due):%d/%m %H:%M}."
             if due
             else f"Motivo: {reason or 'sin detalle'}.",
             link_url=f"/ml/reclamos/{claim.pk}/",

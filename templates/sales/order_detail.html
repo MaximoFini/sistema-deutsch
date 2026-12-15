@@ -22,8 +22,8 @@
       <form method="post" action="{% url 'sales:status' doc.pk %}" class="ui-nextstep__primary">{% csrf_token %}
         <input type="hidden" name="to" value="{{ primary.code }}">
         {% if primary.tracking %}
-          <label class="ui-field ui-field--inline"><span class="ui-label">Código de seguimiento (opcional)</span><input name="tracking_code" class="ui-input"></label>
-          <label class="ui-field ui-field--inline"><span class="ui-label">Enlace de seguimiento (opcional)</span><input name="tracking_url" class="ui-input"></label>
+          <label class="ui-field ui-field--inline"><span class="ui-label">Código de seguimiento (opcional)</span><input name="tracking_code" maxlength="100" class="ui-input"></label>
+          <label class="ui-field ui-field--inline"><span class="ui-label">Enlace de seguimiento (opcional)</span><input name="tracking_url" maxlength="300" class="ui-input"></label>
         {% endif %}
         <button class="ui-btn ui-btn--primary ui-btn--lg"{% if primary.consequence %} data-confirm="{{ primary.consequence }} ¿Seguimos?"{% endif %}>{% icon "arrow-right" %}<span>{{ primary.label }}</span></button>
         {% if primary.consequence %}<p class="ui-help">{{ primary.consequence }}</p>{% endif %}
@@ -38,7 +38,7 @@
         {% for a in secondary %}
           <form method="post" action="{% url 'sales:status' doc.pk %}" class="ui-nextstep__alt">{% csrf_token %}
             <input type="hidden" name="to" value="{{ a.code }}">
-            {% if a.tracking %}<input name="tracking_code" placeholder="Código de seguimiento (opcional)" class="ui-input" aria-label="Código de seguimiento (opcional)"><input name="tracking_url" placeholder="Enlace de seguimiento (opcional)" class="ui-input" aria-label="Enlace de seguimiento (opcional)">{% endif %}
+            {% if a.tracking %}<input name="tracking_code" maxlength="100" placeholder="Código de seguimiento (opcional)" class="ui-input" aria-label="Código de seguimiento (opcional)"><input name="tracking_url" maxlength="300" placeholder="Enlace de seguimiento (opcional)" class="ui-input" aria-label="Enlace de seguimiento (opcional)">{% endif %}
             {% if a.reason %}<input name="reason" placeholder="Motivo" class="ui-input" aria-label="Motivo de {{ a.label|lower }}">{% endif %}
             <button class="ui-btn {% if a.danger %}ui-btn--danger{% else %}ui-btn--secondary{% endif %}"{% if a.consequence %} data-confirm="{{ a.consequence }} ¿Seguimos?"{% endif %}><span>{{ a.label }}</span></button>
             {% if a.consequence %}<span class="ui-help">{{ a.consequence }}</span>{% endif %}

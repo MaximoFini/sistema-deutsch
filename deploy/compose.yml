@@ -15,7 +15,8 @@ services:
       resources:
         limits: { memory: 768m }
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health/')"]
+      # X-Forwarded-Proto: https para no chocar con SECURE_SSL_REDIRECT (el chequeo entra directo, sin Caddy)
+      test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen(u.Request('http://localhost:8000/health/',headers={'X-Forwarded-Proto':'https'}))"]
       interval: 30s
       retries: 3
 

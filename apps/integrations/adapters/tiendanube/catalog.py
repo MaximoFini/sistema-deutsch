@@ -182,6 +182,8 @@ def deactivate_product(tn_product_id) -> bool:
 def sync_categories(client) -> int:
     """Copia el árbol de categorías de Tiendanube (con su orden). Las que ya no existen se borran."""
     rows = list(client.get_all("/categories"))
+    if not rows and StoreCategory.objects.exists():
+        return 0  # listado vacío: no se borra el árbol que ya teníamos (puede ser una respuesta defectuosa)
     by_ext = {}
     for position, data in enumerate(rows):
         name = text(data.get("name")).strip()
@@ -208,6 +210,10 @@ def sync_categories(client) -> int:
     return len(by_ext)
 
 
+class CatalogListingEmpty(Exception):
+    """El listado de productos de Tiendanube vino vacío y ya hay productos vinculados."""
+
+
 def import_all(client, updated_since=None) -> dict:
     """Importa todos los productos (o los cambiados desde `updated_since`).
 
@@ -232,6 +238,15 @@ def import_all(client, updated_since=None) -> dict:
             logger.exception("Error importando el producto TN %s", data.get("id"))
             stats["errors"].append({"id": data.get("id"), "error": f"{type(exc).__name__}: {exc}"[:300]})
     if updated_since is None:
+        if not seen_ids and ExternalRef.objects.filter(
+            channel__code=CHANNEL, content_type__model="product"
+        ).exists():
+            # Un listado vacío con productos ya vinculados casi seguro es una respuesta defectuosa o una
+            # tienda mal conectada: desactivar todo el catálogo sería un desastre. Se aborta con error.
+            raise CatalogListingEmpty(
+                "Tiendanube devolvió el catálogo vacío pero el sistema ya tiene productos vinculados. "
+                "No se desactivó nada. Revisá que esté conectada la tienda correcta y volvé a probar."
+            )
         stats["deactivated"] = deactivate_missing(seen_ids)
     return stats
 

@@ -61,6 +61,18 @@ class CallbackView(PanelPermissionRequiredMixin, View):
             messages.warning(
                 request, f"La app tiene más permisos de los necesarios: {', '.join(report['extra_risky'])}."
             )
+        if report.get("account_changed"):
+            messages.warning(
+                request,
+                "Atención: se conectó una tienda DISTINTA a la que estaba antes. Si no era lo esperado, "
+                "reconectá con la tienda correcta.",
+            )
+        if report["webhooks"]["mode"] == "error":
+            messages.warning(
+                request,
+                "Tiendanube quedó conectado, pero no se pudieron registrar los avisos automáticos (webhooks). "
+                "Los pedidos entran por consulta periódica; avisale a Kei Software.",
+            )
         if report["webhooks"]["mode"] == "polling":
             msg += " Sin servidor público: los pedidos entran por consulta periódica."
         messages.success(request, msg)
@@ -106,7 +118,9 @@ class PrivacyWebhookView(View):
             return HttpResponseForbidden()
         try:
             payload = json.loads(request.body or b"{}")
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # JSONDecodeError y UnicodeDecodeError son ValueError
+            return HttpResponseBadRequest()
+        if not isinstance(payload, dict):
             return HttpResponseBadRequest()
         from .tasks import tn_privacy
 

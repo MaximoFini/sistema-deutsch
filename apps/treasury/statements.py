@@ -24,6 +24,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
+from apps.core.safe import to_decimal
 
 from . import services
 from .models import Concept, Movement, StatementImport, StatementLine, TreasuryAccount
@@ -86,7 +87,9 @@ def parse_amount(text: str) -> Decimal:
         number = Decimal(value)
     except InvalidOperation:
         raise ValueError(f"«{text}» no es un importe") from None
-    if not number.is_finite() or number != number.quantize(Decimal("0.01")):
+    if to_decimal(number, allow_negative=True) is None:  # NaN, infinito o más grande que el campo
+        raise ValueError(f"«{text}» no es un importe válido (demasiado grande o no numérico)")
+    if number != number.quantize(Decimal("0.01")):
         raise ValueError(f"«{text}» no es un importe válido (máximo dos decimales)")
     return sign * number.quantize(Decimal("0.01"))
 
@@ -117,8 +120,21 @@ class Row:
         return not self.errors
 
 
+def check_size(text: str) -> None:
+    if len(text.encode("utf-8", "ignore")) > MAX_BYTES:
+        raise StatementError("El archivo pesa más de 1 MB. Dividilo por períodos y probá de nuevo.")
+
+
 def parse_statement(text: str) -> list[Row]:
-    """Lee y valida todas las filas sin guardar nada. Lanza StatementError si falta una columna obligatoria."""
+    """Lee y valida todas las filas sin guardar nada. Lanza StatementError si el CSV no se puede leer."""
+    check_size(text)
+    try:
+        return _parse_statement(text)
+    except csv.Error as exc:
+        raise StatementError(f"El CSV está mal formado ({exc}). Revisá el archivo y volvé a subirlo.") from None
+
+
+def _parse_statement(text: str) -> list[Row]:
     first = text.lstrip("﻿").splitlines()[0] if text.strip() else ""
     delimiter = ";" if first.count(";") >= first.count(",") and ";" in first else ","
     reader = csv.reader(io.StringIO(text.lstrip("﻿")), delimiter=delimiter)
@@ -201,6 +217,7 @@ def import_statement(
     account: TreasuryAccount, text: str, *, file_name: str, user, request=None
 ) -> StatementImport:
     """Graba solo si todas las filas están bien. Las líneas que ya estaban (misma clave) se omiten."""
+    TreasuryAccount.objects.select_for_update().get(pk=account.pk)  # un solo import por cuenta a la vez
     rows = parse_statement(text)
     errors = [r for r in rows if not r.ok]
     if errors:
@@ -221,7 +238,7 @@ def import_statement(
         for r in rows
         if r.dedupe_key not in existing
     ]  # fmt: skip
-    StatementLine.objects.bulk_create(new)
+    StatementLine.objects.bulk_create(new, ignore_conflicts=True)
     imp.imported_rows = len(new)
     imp.skipped_rows = len(rows) - len(new)
     imp.save(update_fields=["imported_rows", "skipped_rows", "updated_at"])

@@ -38,7 +38,9 @@ def signature_is_valid(body: bytes, signature: str | None) -> bool:
     if not signature or not settings.TN_CLIENT_SECRET:
         return False
     hex_sig, b64_sig = compute_signatures(body)
-    return hmac.compare_digest(signature, hex_sig) or hmac.compare_digest(signature, b64_sig)
+    # Se compara en bytes: compare_digest con un str no ASCII (header hostil) lanza TypeError → 500.
+    received = str(signature).encode("utf-8", "replace")
+    return hmac.compare_digest(received, hex_sig.encode()) or hmac.compare_digest(received, b64_sig.encode())
 
 
 class TiendanubeAdapter:

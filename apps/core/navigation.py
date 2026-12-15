@@ -30,13 +30,14 @@ class Item:
     in_sidebar: bool = True  # «Avisos» vive en la campana del diseño nuevo, no en la barra lateral
     count_key: str = ""  # contador de trabajo que llega por /ml/contadores/
     keywords: tuple[str, ...] = ()  # palabras extra para el buscador (cómo lo dice el equipo)
+    query: str = ""  # filtro fijo en la URL (por ejemplo «?canal=tiendanube»): no cuenta como pantalla actual
 
     def visible_for(self, user) -> bool:
         return not self.perms or any(user.has_perm(p) for p in self.perms)
 
     @property
     def url(self) -> str:
-        return reverse(self.url_name)
+        return reverse(self.url_name) + self.query
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,73 @@ NAVIGATION: tuple[Group, ...] = (
                 "heart-pulse",
                 "Salud",
                 ML_COUNTS_ORDER + 3,
+            ),
+            Item(
+                "ml_orders",
+                "Pedidos de Mercado Libre",
+                "sales:list",
+                ("conversations.view_question", "catalog.view_listing_health"),
+                "cart",
+                keywords=("ventas de mercado libre", "meli"),
+                query="?canal=mercadolibre",
+            ),
+            Item(
+                "ml_replies",
+                "Respuestas guardadas",
+                "ml:saved_replies",
+                ("conversations.manage_saved_replies",),
+                "mail",
+                keywords=("plantillas", "respuestas rápidas"),
+            ),
+            Item(
+                "ml_connection",
+                "Conexión de Mercado Libre",
+                "integrations:status",
+                ("integrations.view_status",),
+                "plug",
+                keywords=("meli", "token", "conectar"),
+                query="#canal-mercadolibre",
+            ),
+        ),
+    ),
+    Group(
+        "tiendanube",
+        "Tiendanube",
+        "store",
+        (
+            Item(
+                "tn_orders",
+                "Pedidos de Tiendanube",
+                "sales:list",
+                ("catalog.view_channel_stock",),
+                "cart",
+                keywords=("ventas de la tienda", "tn", "web"),
+                query="?canal=tiendanube",
+            ),
+            Item(
+                "tn_stock",
+                "Stock y precios en la tienda",
+                "catalog:channel_stock",
+                ("catalog.view_channel_stock",),
+                "tag",
+                keywords=("tn", "publicado"),
+            ),
+            Item(
+                "tn_unlinked",
+                "Productos sin vincular",
+                "catalog:unlinked",
+                ("catalog.manage_links",),
+                "link",
+                keywords=("tn", "vincular"),
+            ),
+            Item(
+                "tn_connection",
+                "Conexión y sincronización",
+                "integrations:status",
+                ("integrations.view_status",),
+                "plug",
+                keywords=("tn", "tienda nube", "conectar", "webhooks"),
+                query="#canal-tiendanube",
             ),
         ),
     ),
@@ -518,6 +586,29 @@ NAVIGATION: tuple[Group, ...] = (
         ),
     ),
     Group(
+        "kei",
+        "Soporte KEI",
+        "shield",
+        (
+            Item(
+                "platform",
+                "Plataforma y rendimiento",
+                "kei:dashboard",
+                ("accounts.platform_admin",),
+                "chart",
+                keywords=("kei", "superadmin", "rendimiento", "salud"),
+            ),
+            Item(
+                "platform_users",
+                "Usuarios de todos los roles",
+                "kei:users",
+                ("accounts.platform_admin",),
+                "users",
+                keywords=("kei", "invitar", "credenciales", "enlace"),
+            ),
+        ),
+    ),
+    Group(
         "sistema",
         "Sistema",
         "settings",
@@ -603,6 +694,8 @@ def item_for_path(path: str) -> Item | None:
     """El ítem cuya URL es el prefijo más largo de `path` (Inicio solo si es exactamente «/»)."""
     best, best_len = None, -1
     for item in all_items():
+        if item.query:  # atajos con filtro: la pantalla actual es la de su lista completa
+            continue
         url = item.url
         if (url == "/" and path == "/") or (url != "/" and path.startswith(url)):
             if len(url) > best_len:

@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
@@ -57,6 +58,12 @@ class StorePasswordResetView(StorePublicMixin, auth_views.PasswordResetView):
     subject_template_name = "store/email/password_reset_subject.txt"
     success_url = reverse_lazy("store:password_reset_done")
 
+    def form_valid(self, form):
+        # Pasado el tope se responde igual que siempre (sin revelar nada) pero no se manda el email.
+        if not accounts.password_reset_allowed(client_ip(self.request), form.cleaned_data.get("email", "")):
+            return redirect(self.success_url)
+        return super().form_valid(form)
+
 
 class StorePasswordResetDoneView(StorePublicMixin, auth_views.PasswordResetDoneView):
     template_name = "store/password_reset_done.html"
@@ -87,7 +94,20 @@ class LegalView(StorePublicMixin, TemplateView):
 
 
 def client_ip(request) -> str | None:
-    return request.META.get("REMOTE_ADDR")
+    """IP del cliente para los límites de ritmo.
+
+    Detrás del proxy (Caddy) `REMOTE_ADDR` es siempre la del proxy: todos los clientes compartirían el
+    mismo tope. Pero `X-Forwarded-For` lo puede escribir cualquiera, así que solo se mira si
+    `TRUSTED_PROXY_COUNT` > 0 (cuántos proxies propios hay delante) y se toma la entrada que agregó el
+    último proxy confiable (contando desde la derecha), nunca la primera, que la manda el cliente.
+    """
+    remote = request.META.get("REMOTE_ADDR")
+    trusted = getattr(settings, "TRUSTED_PROXY_COUNT", 0)
+    if trusted > 0:
+        parts = [p.strip() for p in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",") if p.strip()]
+        if len(parts) >= trusted:
+            return parts[-trusted]
+    return remote
 
 
 class RegisterView(StorePublicMixin, FormView):

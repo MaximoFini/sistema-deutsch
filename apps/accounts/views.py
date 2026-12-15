@@ -37,6 +37,23 @@ class PasswordResetView(auth_views.PasswordResetView):
     email_template_name = "accounts/email/password_reset.txt"
     subject_template_name = "accounts/email/password_reset_subject.txt"
     success_url = reverse_lazy("accounts:password_reset_done")
+    MAX_PER_HOUR = 5  # por email: frena el bombardeo de correos a una persona
+
+    def form_valid(self, form):
+        import hashlib
+
+        from django.core.cache import cache
+
+        email = (form.cleaned_data.get("email") or "").strip().lower()
+        key = "pwreset:" + hashlib.sha256(email.encode()).hexdigest()[:32]
+        cache.add(key, 0, timeout=3600)
+        try:
+            count = cache.incr(key)
+        except ValueError:
+            count = 1
+        if count > self.MAX_PER_HOUR:  # responde igual que siempre, pero no manda nada
+            return redirect(self.success_url)
+        return super().form_valid(form)
 
 
 class PasswordResetDoneView(auth_views.PasswordResetDoneView):
@@ -62,12 +79,14 @@ class UserListView(PanelPermissionRequiredMixin, ListView):
     permission_required = "accounts.manage_users"
     template_name = "accounts/user_list.html"
     # Solo el equipo interno: las cuentas de clientes mayoristas se ven y administran desde Mayoristas.
-    queryset = (
-        User.objects.filter(customer_account__isnull=True)
-        .prefetch_related("groups")
-        .order_by("-is_active", "full_name")
-    )
     context_object_name = "users"
+
+    def get_queryset(self):
+        # Los super administradores de KEI no aparecen para el equipo de Deutsch.
+        qs = User.objects.filter(customer_account__isnull=True).prefetch_related("groups")
+        if not self.request.user.is_superuser:
+            qs = qs.filter(is_superuser=False)
+        return qs.order_by("-is_active", "full_name")
 
 
 class UserFormView(PanelPermissionRequiredMixin, FormView):
@@ -78,7 +97,10 @@ class UserFormView(PanelPermissionRequiredMixin, FormView):
 
     def get_object(self):
         pk = self.kwargs.get("pk")
-        return get_object_or_404(User, pk=pk) if pk else None
+        if not pk:
+            return None
+        qs = User.objects.all() if self.request.user.is_superuser else User.objects.filter(is_superuser=False)
+        return get_object_or_404(qs, pk=pk)
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -124,7 +146,8 @@ class UserToggleActiveView(PanelPermissionRequiredMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, pk):
-        user = get_object_or_404(User, pk=pk)
+        qs = User.objects.all() if request.user.is_superuser else User.objects.filter(is_superuser=False)
+        user = get_object_or_404(qs, pk=pk)
         if user == request.user:
             messages.error(request, "No podés desactivar tu propio usuario.")
         else:

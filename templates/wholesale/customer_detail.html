@@ -31,6 +31,15 @@
       {% if account.status == "pending" or account.status == "rejected" %}
       <form method="post" action="{% url 'wholesale_customers:action' account.pk %}" class="ui-stack">{% csrf_token %}
         <input type="hidden" name="action" value="approve">
+        {% if link_candidate %}
+        <div class="ui-stack" role="note">
+          <p><strong>Ya hay un cliente cargado con este CUIT:</strong> {{ link_candidate }} (#{{ link_candidate.pk }}).</p>
+          <p>Email del registro: <strong>{{ account.user.email }}</strong><br>Email del cliente cargado: <strong>{{ link_candidate.email|default:"(sin email)" }}</strong></p>
+          {% if link_email_match %}<p>{% chip "Los emails coinciden" "success" "check" %} Se vincula solo.</p>
+          {% else %}<p>{% chip "Los emails no coinciden" "warning" "clock" %} No se vincula sin tu confirmación: el CUIT es público y alguien podría haberse registrado con el de otra empresa.</p>
+          <label class="ui-check"><input type="checkbox" name="confirm_link" value="1"> <span>Confirmo que es el mismo cliente</span></label>{% endif %}
+        </div>
+        {% endif %}
         <button class="ui-btn ui-btn--primary ui-btn--lg" style="width:100%">{% icon "check" %}<span>Aprobar</span></button>
         <p class="ui-help"><strong>Qué pasa después:</strong> le mandamos un email para que cree su contraseña y entre a la tienda mayorista. Si ya existe un cliente con este CUIT (por ejemplo de pedidos manuales), se vincula a ese.</p>
       </form>

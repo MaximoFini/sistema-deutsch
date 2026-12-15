@@ -3,20 +3,26 @@
 El costo solo lo ve quien tiene `pricing.view_cost`. Ninguna pantalla escribe precios en los canales.
 """
 
+from datetime import timedelta
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect
+from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit import services as audit
+from apps.audit.models import AuditLog
 from apps.catalog.models import Rubro, Variant
+from apps.core.safe import to_int
 
 from . import services
 from .forms import AutomaticListForm, MassUpdateForm, VariantPricingForm
 from .models import PriceList, PriceListItem, VariantCost, VariantPricing
 
 PREVIEW_ROWS = 200
+DUPLICATE_WINDOW = timedelta(minutes=10)
 
 
 LOCKED_MESSAGE = (
@@ -44,8 +50,8 @@ class CostListView(PriceLockMixin, PanelPermissionRequiredMixin, TemplateView):
         qs = Variant.objects.filter(is_active=True).select_related("product", "product__rubro", "pricing")
         if q := get.get("q", "").strip():
             qs = qs.filter(sku__icontains=q) | qs.filter(product__name__icontains=q)
-        if get.get("rubro"):
-            qs = qs.filter(product__rubro_id=get["rubro"])
+        if (rubro_id := to_int(get.get("rubro"))) is not None:
+            qs = qs.filter(product__rubro_id=rubro_id)
         page = Paginator(qs.order_by("sku"), 50).get_page(get.get("page"))
         for v in page.object_list:
             v.profit = services.profitability(v)
@@ -202,6 +208,9 @@ class MassUpdateView(PriceLockMixin, PanelPermissionRequiredMixin, TemplateView)
         except ValueError as exc:
             form.add_error(None, str(exc))
             return self.render_to_response(self.get_context_data(form=form))
+        digest = services.changes_hash(
+            changes, target=d["target"], mode=d["mode"], value=d["value"], price_list=d.get("price_list")
+        )
         if request.POST.get("confirm") != "1":  # vista previa: no escribe nada
             return self.render_to_response(
                 self.get_context_data(
@@ -209,15 +218,32 @@ class MassUpdateView(PriceLockMixin, PanelPermissionRequiredMixin, TemplateView)
                     changes=changes[:PREVIEW_ROWS],
                     total=len(changes),
                     more=max(0, len(changes) - PREVIEW_ROWS),
+                    change_hash=digest,
+                    reprice_count=services.cost_change_reprices(changes)
+                    if d["target"] == "cost" and services.prices_editable()
+                    else 0,
                 )
             )
+        if request.POST.get("change_hash") != digest:
+            form.add_error(
+                None,
+                "Los precios o costos cambiaron desde la vista previa (o no la viste). Revisá la vista "
+                "previa de nuevo antes de confirmar.",
+            )
+            return self.render_to_response(self.get_context_data(form=form))
+        since = timezone.now() - DUPLICATE_WINDOW
+        if AuditLog.objects.filter(
+            action="pricing.mass_update", created_at__gte=since, after__hash=digest
+        ).exists():
+            form.add_error(None, "Ese mismo aumento ya se aplicó hace menos de 10 minutos. No lo repetimos.")
+            return self.render_to_response(self.get_context_data(form=form))
         label = f"Aumento masivo {d['value']:g}{' %' if d['mode'] == 'percent' else ''}"
         count = services.apply_mass_changes(
             changes, target=d["target"], price_list=d.get("price_list"), user=request.user, label=label
         )
         audit.record(
             request.user, "pricing.mass_update", None, request=request,
-            after={"sobre": d["target"], "modo": d["mode"], "valor": str(d["value"]), "productos": count},
+            after={"sobre": d["target"], "modo": d["mode"], "valor": str(d["value"]), "productos": count, "hash": digest},
         )  # fmt: skip
         messages.success(request, f"Aplicamos el cambio a {count} variantes.")
         return redirect("pricing:mass_update")

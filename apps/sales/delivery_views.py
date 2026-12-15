@@ -13,6 +13,7 @@ from django.views import View
 from django.views.generic import DetailView, ListView
 
 from apps.accounts.mixins import PanelPermissionRequiredMixin
+from apps.core.safe import csv_safe, to_int
 
 from . import delivery
 from .delivery import DeliveryNoteError, NoteLineInput
@@ -27,6 +28,12 @@ def _date(value):
         return datetime.strptime(value, "%Y-%m-%d").date()
     except (TypeError, ValueError):
         return None
+
+
+def _pk(value) -> int | None:
+    """Id de un parámetro de URL o formulario: solo dígitos y que quepa en un entero de la base."""
+    number = to_int(value)
+    return number if number is not None and number < 2**31 else None
 
 
 def _qty(value) -> Decimal:
@@ -54,8 +61,8 @@ class DeliveryNoteListView(PanelPermissionRequiredMixin, ListView):
         qs = DeliveryNote.objects.select_related("customer", "order")
         if f["q"]:
             cond = Q(customer__legal_name__icontains=f["q"]) | Q(address__icontains=f["q"])
-            if f["q"].isdigit():
-                cond |= Q(number=int(f["q"]))
+            if (number := _pk(f["q"])) is not None:
+                cond |= Q(number=number)
             qs = qs.filter(cond)
         if _date(f["desde"]):
             qs = qs.filter(issued_on__gte=_date(f["desde"]))
@@ -77,11 +84,11 @@ class DeliveryNoteListView(PanelPermissionRequiredMixin, ListView):
                     [
                         n.full_number,
                         n.issued_on.isoformat(),
-                        n.customer.legal_name,
-                        n.address,
-                        n.transport,
+                        csv_safe(n.customer.legal_name),
+                        csv_safe(n.address),
+                        csv_safe(n.transport),
                         n.packages,
-                        n.order.channel_reference if n.order_id else "",
+                        csv_safe(n.order.channel_reference) if n.order_id else "",
                         "Anulado" if n.voided_at else "Vigente",
                     ]
                 )
@@ -119,12 +126,13 @@ class DeliveryNoteCreateView(PanelPermissionRequiredMixin, View):
     def source(self, request):
         data = request.POST if request.method == "POST" else request.GET
         order = quote = None
-        if data.get("pedido", "").isdigit():
+        order_id, quote_id = _pk(data.get("pedido")), _pk(data.get("presupuesto"))
+        if order_id is not None:
             order = get_object_or_404(
-                SalesDocument.objects.select_related("customer"), pk=int(data["pedido"]), doc_type="order"
+                SalesDocument.objects.select_related("customer"), pk=order_id, doc_type="order"
             )
-        elif data.get("presupuesto", "").isdigit():
-            quote = get_object_or_404(Quote.objects.select_related("customer"), pk=int(data["presupuesto"]))
+        elif quote_id is not None:
+            quote = get_object_or_404(Quote.objects.select_related("customer"), pk=quote_id)
         return order, quote
 
     def build_rows(self, order, quote):
@@ -164,6 +172,11 @@ class DeliveryNoteCreateView(PanelPermissionRequiredMixin, View):
         if order is None and quote is None:
             messages.info(request, "Los remitos se emiten desde un pedido o desde un presupuesto.")
             return redirect("remitos:list")
+        if order is not None and (order.is_historical or order.status == "cancelled"):
+            messages.error(
+                request, "No se emiten remitos de un pedido cancelado ni de un pedido histórico importado."
+            )
+            return redirect("sales:detail", pk=order.pk)
         ctx = self.context(order, quote)
         if order is not None and not ctx["rows"]:
             messages.info(request, "Este pedido ya se remitió completo.")
@@ -201,16 +214,21 @@ class DeliveryNoteCreateView(PanelPermissionRequiredMixin, View):
                     ql = quote_lines[key]
                     lines.append(NoteLineInput(quantity=qty, description=ql.description, variant=ql.variant))
             customer = order.customer if order else quote.customer
+            point_of_sale = delivery.DEFAULT_POINT_OF_SALE
+            if (p.get("point_of_sale") or "").strip():
+                point_of_sale = to_int(p["point_of_sale"])
+                if point_of_sale is None:
+                    raise ValueError("punto de venta")
             note = delivery.create_delivery_note(
                 customer=customer,
                 address=p.get("address", ""),
                 lines=lines,
                 user=request.user,
-                point_of_sale=int(p.get("point_of_sale") or delivery.DEFAULT_POINT_OF_SALE),
+                point_of_sale=point_of_sale,
                 issued_on=_date(p.get("issued_on")),
                 sales_condition=p.get("sales_condition", ""),
                 transport=p.get("transport", ""),
-                packages=int(p.get("packages") or 1),
+                packages=p.get("packages") or 1,
                 notes=p.get("notes", ""),
                 order=order,
                 quote=quote,
@@ -242,7 +260,7 @@ class DeliveryNoteEditView(PanelPermissionRequiredMixin, View):
                 address=p.get("address", ""),
                 sales_condition=p.get("sales_condition", ""),
                 transport=p.get("transport", ""),
-                packages=int(p.get("packages") or 1),
+                packages=p.get("packages") or 1,
                 notes=p.get("notes", ""),
                 request=request,
             )

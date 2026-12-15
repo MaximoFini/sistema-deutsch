@@ -261,7 +261,9 @@ def test_aumento_masivo_por_pantalla_pide_confirmar(admin_client, minorista):
     preview = admin_client.post(reverse("pricing:mass_update"), data)
     assert preview.status_code == 200 and preview.context["total"] == 2
     assert services.current_price(minorista, a1).price == D("1000.00")  # sin confirmar no escribe
-    done = admin_client.post(reverse("pricing:mass_update"), {**data, "confirm": "1"})
+    done = admin_client.post(
+        reverse("pricing:mass_update"), {**data, "confirm": "1", "change_hash": preview.context["change_hash"]}
+    )
     assert done.status_code == 302
     assert services.current_price(minorista, a1).price == D("1100.00")
     assert AuditLog.objects.filter(action="pricing.mass_update").exists()

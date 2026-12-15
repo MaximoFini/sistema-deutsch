@@ -4,6 +4,7 @@
   <title>{% block title %}Sistema Deutsch{% endblock %}</title>
   {% include "ui/_head.html" %}
   <script src="{% static 'panel/ui.js' %}" defer></script>
+  {% block extra_head %}{% endblock %}
 </head>
 <body class="ui-body" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% block body %}

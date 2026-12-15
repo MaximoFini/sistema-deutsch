@@ -6,10 +6,12 @@ import secrets
 import httpx
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.alerts import services as alerts
 from apps.audit import services as audit
 from apps.integrations import credentials
+from apps.integrations.http import ChannelHTTPError
 from apps.integrations.models import Channel, ChannelCredential
 
 from .adapter import WEBHOOK_EVENTS
@@ -64,10 +66,16 @@ def exchange_code(code: str, transport: httpx.BaseTransport | None = None) -> di
     if response.status_code != 200:
         logger.warning("Tiendanube rechazó el código (%s)", response.status_code)
         raise OAuthError(CODE_REJECTED)
-    data = response.json()
-    if "access_token" not in data:
+    try:
+        data = response.json()
+    except ValueError as exc:
+        logger.warning("Tiendanube devolvió una respuesta que no es JSON al pedir el token")
+        raise OAuthError(UNAVAILABLE) from exc
+    if not isinstance(data, dict) or "access_token" not in data or data.get("user_id") in (None, ""):
+        if not isinstance(data, dict):
+            data = {}
         logger.warning(
-            "Tiendanube no devolvió access_token: %s", data.get("error_description") or data.get("error")
+            "Tiendanube no devolvió access_token/user_id: %s", data.get("error_description") or data.get("error")
         )
         raise OAuthError(CODE_REJECTED)
     return data
@@ -98,9 +106,29 @@ def register_webhooks(client: TiendanubeClient) -> dict:
     return {"mode": "webhooks", "created": created}
 
 
+def _previous_store_id() -> str | None:
+    try:
+        return str(credentials.get(CHANNEL).get("store_id") or "") or None
+    except credentials.CredentialsMissing:
+        return None
+
+
 def connect(*, code: str, actor, request=None, transport=None) -> dict:
+    try:
+        return _connect(code=code, actor=actor, request=request, transport=transport)
+    except OAuthError:
+        raise
+    except (ValueError, KeyError, TypeError, ChannelHTTPError) as exc:
+        logger.warning("Respuesta inesperada de Tiendanube al conectar: %s: %s", type(exc).__name__, exc)
+        raise OAuthError(CODE_REJECTED) from exc
+
+
+def _connect(*, code: str, actor, request=None, transport=None) -> dict:
     data = exchange_code(code, transport=transport)
     report = scope_report(data.get("scope", ""))
+    new_store = str(data["user_id"])
+    previous_store = _previous_store_id()
+    report["account_changed"] = bool(previous_store and previous_store != new_store)
     with transaction.atomic():
         credentials.save(
             CHANNEL,
@@ -116,10 +144,26 @@ def connect(*, code: str, actor, request=None, transport=None) -> dict:
             "integration.connected",
             Channel.objects.get(code=CHANNEL),
             request=request,
-            after={"store_id": str(data["user_id"]), **report},
+            after={"store_id": new_store, "previous_store_id": previous_store, **report},
         )
-    client = TiendanubeClient(data["access_token"], data["user_id"], transport=transport)
-    report["webhooks"] = register_webhooks(client)
+    if report["account_changed"]:
+        # No se bloquea la reconexión, pero queda a la vista: pasó a otra tienda.
+        alerts.emit(
+            "integration.disconnected",
+            title="Tiendanube se reconectó con OTRA tienda",
+            body=(
+                f"Antes estaba la tienda {previous_store} y ahora la {new_store}. Si no era lo esperado, "
+                "reconectá con la tienda correcta desde Integraciones."
+            ),
+            link_url="/integraciones/",
+            dedupe_key=f"tn-account-changed:{previous_store}->{new_store}:{timezone.localdate():%Y%m%d}",
+        )
+    client = TiendanubeClient(data["access_token"], new_store, transport=transport)
+    try:
+        report["webhooks"] = register_webhooks(client)
+    except Exception as exc:  # noqa: BLE001  (conectado igual: los pedidos entran por consulta periódica)
+        logger.warning("No se pudieron registrar los webhooks de Tiendanube: %s", exc)
+        report["webhooks"] = {"mode": "error", "created": [], "error": f"{type(exc).__name__}: {exc}"[:300]}
     return report
 
 
@@ -134,5 +178,5 @@ def disconnect(reason: str) -> None:
         title="Tiendanube se desconectó del sistema",
         body=f"{reason} Los pedidos de Tiendanube dejan de entrar hasta reconectar desde Integraciones.",
         link_url="/integraciones/",
-        dedupe_key=f"tn-disconnected:{reason}",
+        dedupe_key=f"tn-disconnected:{timezone.localdate():%Y%m%d}:{reason}"[:200],
     )

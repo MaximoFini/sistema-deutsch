@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Nuevo usuario · Plataforma KEI{% endblock %}
+{% block content %}
+<a href="{% url 'kei:users' %}" class="ui-link ui-backlink">{% icon "chevron-left" "ui-icon ui-icon--sm" %}<span>Volver a los usuarios</span></a>
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Nuevo usuario</h1></div>
+<form method="post" class="ui-panel ui-stack" style="max-width: 44rem">{% csrf_token %}
+  {% if form.errors %}{% form_errors form %}{% endif %}
+  {% ui_field form.full_name %}
+  {% ui_field form.email %}
+  <label class="ui-field{% if form.role.errors %} ui-field--error{% endif %}"><span class="ui-label">Rol <span class="ui-required" aria-hidden="true">*</span></span>
+    <select name="role" required class="ui-input">
+      {% for value, label in form.role.field.choices %}<option value="{{ value }}" {% if form.role.value|stringformat:"s" == value|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {% for error in form.role.errors %}<span class="ui-error">{{ error }}</span>{% endfor %}
+  </label>
+  <label class="ui-check-row">{{ form.two_factor_enabled }} <span>{{ form.two_factor_enabled.label }}</span></label>
+  <p class="ui-help">Al crear el usuario se le arma un enlace de un solo uso para que elija su contraseña. Lo vas a ver en la pantalla siguiente para pasárselo; si el correo está configurado, también le llega por email.</p>
+  <div class="ui-pagehead__actions">
+    <button class="ui-btn ui-btn--primary">Crear usuario</button>
+    <a href="{% url 'kei:users' %}" class="ui-btn ui-btn--ghost">Cancelar</a>
+  </div>
+</form>
+{% endblock %}
