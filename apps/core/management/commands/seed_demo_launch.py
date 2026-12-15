@@ -38,6 +38,7 @@ from apps.fulfillment.models import Carrier, PickBatch, PickBatchOrder
 from apps.integrations.models import Channel
 from apps.inventory import services as inventory
 from apps.inventory.models import StockLevel, StockMovement
+from apps.labeling.models import VariantCode
 from apps.pricing.models import PriceList, PriceListItem
 from apps.sales import states
 from apps.sales.models import Payment, SalesDocument, SalesLine, Shipment
@@ -544,6 +545,7 @@ def clean() -> dict[str, int]:
             StockLevel.objects.filter(variant__in=variants).delete()
             PriceListItem.objects.filter(variant__in=variants).delete()
             CartItem.objects.filter(variant__in=variants).delete()
+            VariantCode.objects.filter(variant__in=variants).delete()  # códigos de etiqueta de la demo
             report["Productos y variantes"] = variants.count()
             variants.delete()
             Product.objects.filter(name__startswith=PREFIX, variants__isnull=True).delete()

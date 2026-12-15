@@ -223,6 +223,14 @@ NAVIGATION: tuple[Group, ...] = (
                 keywords=("mover stock", "remito interno"),
             ),
             Item(
+                "labels",
+                "Etiquetas QR",
+                "labeling:list",
+                ("labeling.operate_labels",),
+                "tag",
+                keywords=("código de barras", "qr", "imprimir etiquetas", "escanear"),
+            ),
+            Item(
                 "unlinked",
                 "Productos sin vincular",
                 "catalog:unlinked",

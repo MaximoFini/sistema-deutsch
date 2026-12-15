@@ -137,6 +137,12 @@ NOT_IN_NAV = {
     "sales:customer_search",
     "sales:product_search",
     "catalog:variant_search",
+    "labeling:generate",  # se llega desde Etiquetas QR
+    "labeling:pdf",
+    "labeling:settings",
+    "labeling:scan",
+    "labeling:resolve",
+    "labeling:verify",
     "catalog:contabilium",
     "reports:summary_excel",
     "reports:sales",

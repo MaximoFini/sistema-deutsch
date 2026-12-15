@@ -23,6 +23,7 @@ Se compararon los 67 tickets de Plane (DDEV-1 a 67), el PRD y los specs con el c
 | M8a Tienda mayorista | Completo | Validar la marca (DDEV-43), cargar banco, términos y privacidad. |
 | M8b Tienda mayorista, etapa B | **No empezado** | Integración Ecommerce de Contabilium (44, 47, 52), ARCA (45), subdominio y SSL (46), margen de seguridad (55). Dependen de Contabilium, de ARCA y del servidor. |
 | M9 Lanzamiento | **Parcial** | Ver más abajo. |
+| Etiquetas QR (módulo nuevo, 2026-12-14) | Implementado, auditoría (T13) pendiente | Probar la hoja de prueba con la impresora y un teléfono; HTTPS para la cámara. Spec en `specs/etiquetas-qr/`. |
 | Futuro (F-01 a F-08) | Fuera de la fase 1 | Facturación, compras, tesorería, impuestos, POS. Planificado para después. |
 
 ## M9: qué está hecho y qué falta

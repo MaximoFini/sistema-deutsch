@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Escanear etiqueta · Sistema Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Escanear etiqueta</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'labeling:list' %}" class="ui-btn ui-btn--secondary">Volver a las etiquetas</a></div></div>
+{% include "ui/components/help.html" with text="Apuntá la cámara al QR de la etiqueta, o escribí el código (un lector USB lo escribe solo). Con «Verificar al escanear» encendido, cada etiqueta que corresponde a un producto activo queda marcada como verificada." %}
+
+<div id="scan-app" data-resolve="{% url 'labeling:resolve' %}" data-verify="{% url 'labeling:verify' %}" data-lib="{% static 'panel/vendor/jsQR.js' %}">
+  {% csrf_token %}
+  <label class="ui-field"><span class="ui-label"><input type="checkbox" id="verify-on" checked> Verificar al escanear</span></label>
+  <div>
+    <button type="button" id="cam-start" class="ui-btn ui-btn--primary">Abrir la cámara</button>
+    <button type="button" id="cam-stop" class="ui-btn ui-btn--secondary" hidden>Cerrar la cámara</button>
+  </div>
+  <p id="cam-msg" class="ui-muted" role="status"></p>
+  <video id="cam" playsinline muted hidden style="width:100%;max-width:28rem;border-radius:.5rem"></video>
+  <canvas id="cam-canvas" hidden></canvas>
+
+  <form id="manual" class="ui-filterbar__main" autocomplete="off">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">Código (por ejemplo DEU-000123)</span><input id="code" class="ui-input ui-mono" inputmode="text" autocapitalize="characters" autofocus></label>
+    <button class="ui-btn ui-btn--secondary">Buscar</button>
+  </form>
+
+  <section id="result" class="ui-card" aria-live="polite" hidden>
+    <img id="r-photo" alt="" style="width:6rem;height:6rem;object-fit:cover;border-radius:.5rem" hidden>
+    <h2 id="r-product" class="ui-strong"></h2>
+    <p id="r-attrs"></p>
+    <p class="ui-muted ui-small"><span id="r-sku" class="ui-mono"></span> · <span id="r-code" class="ui-mono"></span></p>
+    <p id="r-state" class="ui-strong"></p>
+  </section>
+  <p id="progress" class="ui-muted" role="status"></p>
+</div>
+<script src="{% static 'panel/scan.js' %}" defer></script>
+{% endblock %}

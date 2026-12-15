@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Ajustes de etiquetas · Sistema Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead"><h1 class="ui-pagehead__title">Ajustes de etiquetas</h1>
+  <div class="ui-pagehead__actions"><a href="{% url 'labeling:list' %}" class="ui-btn ui-btn--secondary">Volver a las etiquetas</a></div></div>
+
+<h2 class="ui-strong">Tamaños de etiqueta</h2>
+<p class="ui-muted">El contenido de la etiqueta no cambia con el tamaño: se escala. Se marca uno como el que se usa por defecto.</p>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Tamaños</caption>
+  <thead><tr><th scope="col">Nombre</th><th scope="col">Medida</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+  <tbody>{% for s in sizes %}<tr><td>{{ s.name }}{% if s.is_default %} (por defecto){% endif %}</td><td>{{ s.width_mm }} × {{ s.height_mm }} mm</td>
+    <td>{% if not s.is_default %}<form method="post">{% csrf_token %}<input type="hidden" name="op" value="default"><input type="hidden" name="id" value="{{ s.pk }}"><button class="ui-btn ui-btn--ghost ui-btn--sm">Usar por defecto</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+<form method="post" class="ui-filterbar__main" aria-label="Agregar tamaño">{% csrf_token %}<input type="hidden" name="op" value="add_size">
+  <label class="ui-field ui-field--inline"><span class="ui-label">Nombre</span><input name="name" maxlength="40" class="ui-input"></label>
+  <label class="ui-field ui-field--inline"><span class="ui-label">Ancho (mm)</span><input name="width" type="number" min="20" max="200" required class="ui-input"></label>
+  <label class="ui-field ui-field--inline"><span class="ui-label">Alto (mm)</span><input name="height" type="number" min="15" max="200" required class="ui-input"></label>
+  <button class="ui-btn ui-btn--secondary">Agregar tamaño</button>
+</form>
+
+<h2 class="ui-strong" style="margin-top:2rem">Dónde se pega la etiqueta</h2>
+<p class="ui-muted">Este texto sale en la franja «Pegar en» de las etiquetas de cada categoría. Si lo dejás vacío, la franja lleva solo el producto y la variante.</p>
+<div class="ui-table-wrap"><table class="ui-table">
+  <caption class="sr-only">Lugar por categoría</caption>
+  <thead><tr><th scope="col">Categoría</th><th scope="col">Lugar</th></tr></thead>
+  <tbody>{% for p in placements %}<tr><td>{{ p.category }}{% if not p.in_use %} <span class="ui-muted">(sin productos activos)</span>{% endif %}</td>
+    <td><form method="post" class="ui-filterbar__main">{% csrf_token %}<input type="hidden" name="op" value="placement"><input type="hidden" name="category" value="{{ p.category }}">
+      <label class="ui-field ui-field--inline ui-field--grow"><span class="sr-only">Lugar para {{ p.category }}</span><input name="text" value="{{ p.text }}" maxlength="60" class="ui-input"></label>
+      <button class="ui-btn ui-btn--secondary ui-btn--sm">Guardar</button></form></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

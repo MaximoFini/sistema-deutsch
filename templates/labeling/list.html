@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Etiquetas QR · Sistema Deutsch{% endblock %}
+{% block content %}
+<div class="ui-pagehead">
+  <h1 class="ui-pagehead__title">Etiquetas QR</h1>
+  <div class="ui-pagehead__actions">
+    <a href="{% url 'labeling:scan' %}" class="ui-btn ui-btn--secondary">Escanear</a>
+    {% if can_manage %}<a href="{% url 'labeling:settings' %}" class="ui-btn ui-btn--secondary">Ajustes</a>{% endif %}
+  </div>
+</div>
+{% include "ui/components/help.html" with text="Cada variante activa tiene un código propio que va en el QR. Imprimí las etiquetas, pegá cada una en su producto y escaneala para marcarla como verificada. Si una etiqueta se daña, reimprimila: el código no cambia." %}
+
+<section class="ui-card" aria-label="Avance del etiquetado">
+  <p class="ui-strong" role="status">{{ progress.verified }} de {{ progress.total }} verificadas · {{ progress.printed }} impresas</p>
+  <progress max="{{ progress.total|default:1 }}" value="{{ progress.verified }}" aria-label="Variantes verificadas" style="width:100%"></progress>
+  {% if progress.missing %}
+  <p class="ui-muted">Hay {{ progress.missing }} variante{{ progress.missing|pluralize }} activa{{ progress.missing|pluralize }} sin código.
+    {% if can_manage %}
+    <form method="post" action="{% url 'labeling:generate' %}" style="display:inline">{% csrf_token %}<button class="ui-btn ui-btn--secondary ui-btn--sm">Generar códigos</button></form>
+    {% endif %}
+  </p>
+  {% endif %}
+</section>
+
+<form method="get" class="ui-filterbar" aria-label="Filtrar etiquetas">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline ui-field--grow"><span class="ui-label">SKU, nombre o código</span><input type="search" name="q" value="{{ filters.q }}" class="ui-input"></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Categoría</span>
+      <select name="categoria" class="ui-input"><option value="">Todas</option>{% for c in categories %}<option value="{{ c }}" {% if filters.categoria == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label class="ui-field ui-field--inline"><span class="ui-label">Estado</span>
+      <select name="estado" class="ui-input"><option value="">Todos</option>{% for key, label in states.items %}<option value="{{ key }}" {% if filters.estado == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <div class="ui-filterbar__buttons"><button class="ui-btn ui-btn--secondary">{% icon "search" %}<span>Filtrar</span></button></div>
+  </div>
+</form>
+
+<form method="post" action="{% url 'labeling:pdf' %}" id="print-form">{% csrf_token %}
+  <input type="hidden" name="q" value="{{ filters.q }}"><input type="hidden" name="categoria" value="{{ filters.categoria }}"><input type="hidden" name="estado" value="{{ filters.estado }}">
+  <div class="ui-filterbar__main">
+    <label class="ui-field ui-field--inline"><span class="ui-label">Tamaño de etiqueta</span>
+      <select name="size" class="ui-input">{% for s in sizes %}<option value="{{ s.pk }}" {% if s.is_default %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+    <button class="ui-btn ui-btn--primary" name="pendientes" value="0" type="submit">Imprimir las marcadas</button>
+    <button class="ui-btn ui-btn--secondary" name="pendientes" value="1" type="submit" formnovalidate onclick="document.querySelectorAll('#print-form input[name=ids]').forEach(function(i){i.disabled=true})">Imprimir todo lo filtrado sin verificar</button>
+  </div>
+  <p class="ui-muted" role="status">{{ paginator.count }} variante{{ paginator.count|pluralize }}. El archivo sale ordenado por categoría, producto y variante.</p>
+  <div class="ui-table-wrap">
+  <table class="ui-table">
+    <caption class="sr-only">Etiquetas por variante</caption>
+    <thead><tr><th scope="col"><span class="sr-only">Marcar</span></th><th scope="col"><span class="sr-only">Foto</span></th><th scope="col">Producto</th><th scope="col">Variante</th><th scope="col">SKU</th><th scope="col">Código</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><input type="checkbox" name="ids" value="{{ r.pk }}" aria-label="Marcar {{ r.code }}"></td>
+        <td>{% with img=r.variant.product.images.0 %}{% if img %}<img src="{{ img.url }}" alt="" class="ui-qitem__pic" style="width:2.5rem;height:2.5rem" loading="lazy">{% endif %}{% endwith %}</td>
+        <td>{{ r.variant.product.name }}</td>
+        <td>{% for k, val in r.variant.attributes.items %}{{ k }}: {{ val }}{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+        <td class="ui-mono">{{ r.variant.sku }}</td>
+        <td class="ui-mono">{{ r.code }}</td>
+        <td>{% if r.state == "verified" %}{% chip "Verificada" "success" "check" %}{% elif r.state == "printed" %}{% chip "Impresa" "info" "tag" %}{% else %}{% chip "Sin imprimir" "neutral" "tag" %}{% endif %}</td>
+        <td><button class="ui-btn ui-btn--ghost ui-btn--sm" formaction="{% url 'labeling:reprint' r.pk %}" formnovalidate onclick="document.querySelectorAll('#print-form input[name=ids]').forEach(function(i){i.disabled=true})">Reimprimir</button></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8">{% include "ui/components/empty.html" with title="No hay variantes con ese criterio" text="Probá con otra búsqueda o generá los códigos." %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</form>
+{% include "ui/components/pagination.html" %}
+{% endblock %}

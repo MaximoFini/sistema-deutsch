@@ -21,6 +21,7 @@ urlpatterns = [
     path("presupuestos/", include("apps.sales.quote_urls")),
     path("remitos/", include("apps.sales.delivery_urls")),
     path("catalogo/", include("apps.catalog.urls")),
+    path("etiquetas/", include("apps.labeling.urls")),
     path("stock/", include("apps.inventory.urls")),
     path("contabilidad/", include("apps.accounting.urls")),
     path("tesoreria/", include("apps.treasury.urls")),

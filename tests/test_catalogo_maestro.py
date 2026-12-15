@@ -18,6 +18,7 @@ from apps.integrations.adapters.mercadolibre import listings as ml_listings
 from apps.integrations.adapters.tiendanube import catalog as tn_catalog
 from apps.integrations.models import Channel, ExternalRef
 from apps.inventory.models import StockLevel
+from apps.labeling.models import VariantCode
 from apps.pricing import services as pricing
 from apps.pricing.models import PriceList, PriceListItem
 from tests import ml_samples, tn_samples
@@ -414,6 +415,8 @@ def test_quality_detects_each_problem(three_channels, admin_user):
         product=p, sku="TN-9", needs_review=True, review_notes="Sin SKU en Tiendanube"
     )
     pricing.set_price(PriceList.objects.get(code="MINORISTA"), bare, Decimal("0"))
+    # «Sin código» es el código de etiqueta: las variantes nuevas lo reciben solas, acá se simula que falta
+    VariantCode.objects.filter(variant__sku__in=["TN-9", "BUZ-001-L-NEG"]).delete()
     issues = codes_for("TN-9")
     assert {"no_sku", "no_barcode", "no_photo", "price_zero", "no_weight", "no_dimensions"} <= issues
     assert "stock_diff" in codes_for("BUZ-001-M-NEG")
@@ -443,6 +446,7 @@ def test_quality_unlinked_and_dup(tn_catalog_loaded, admin_user):
 
 
 def test_quality_screen_filters_and_excel(admin_client, three_channels):
+    VariantCode.objects.all().delete()  # simula variantes sin código de etiqueta
     page = admin_client.get(reverse("catalog:quality"), {"severidad": "critical"})
     assert all(i.severity == "critical" for i in page.context["issues"]) and page.context["issues"]
     page = admin_client.get(reverse("catalog:quality"), {"tipo": "no_barcode"})
