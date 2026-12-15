@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.customers",
     "apps.sales",
     "apps.fulfillment",
+    "apps.labeling",
     "apps.integrations",
     "apps.conversations",
     "apps.wholesale",
@@ -185,6 +186,7 @@ ML_SIZE_CHART_TTL_HOURS = env.int("ML_SIZE_CHART_TTL_HOURS", default=24)
 
 # ── Preparación y despacho (M5) ──
 # Remitente del rótulo de transporte 10×15. Si falta el nombre, el rótulo dice "Deutsch".
+LABEL_CODE_PREFIX = env("LABEL_CODE_PREFIX", default="DEU-")  # prefijo del código de las etiquetas QR
 SENDER_NAME = env("SENDER_NAME", default="")
 SENDER_TAX_ID = env("SENDER_TAX_ID", default="")
 SENDER_ADDRESS = env("SENDER_ADDRESS", default="")

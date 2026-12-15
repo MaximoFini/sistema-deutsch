@@ -16,7 +16,7 @@ CRITICAL, WARNING = "critical", "warning"
 LABELS = {
     "no_sku": "Sin SKU",
     "dup_sku": "SKU o código repetido",
-    "no_barcode": "Sin código de barras",
+    "no_barcode": "Sin código de etiqueta",
     "no_photo": "Sin foto",
     "price_zero": "Precio $0",
     "price_suspicious": "Precio sospechoso",
@@ -41,7 +41,7 @@ IMPACT = {
     "no_photo": ("Vende menos y Mercado Libre puede pausarlo.", "Subí al menos una foto."),
     "no_weight": ("El envío se cotiza mal.", "Cargá el peso en la ficha."),
     "no_dimensions": ("El envío se cotiza mal.", "Cargá las medidas en la ficha."),
-    "no_barcode": ("No se puede escanear al preparar.", "Cargá el código de barras."),
+    "no_barcode": ("No se puede escanear al preparar.", "Generá los códigos desde «Etiquetas QR»."),
 }
 # Orden de atención: lo que más duele primero (los críticos y, dentro de cada nivel, los más frecuentes).
 
@@ -77,6 +77,9 @@ def find_issues() -> list[Issue]:
     min_price = Decimal(settings.CATALOG_SUSPICIOUS_PRICE_MIN)
     pct = Decimal(settings.CATALOG_PRICE_DIFF_PCT) / 100
     dup_codes = set(last_duplicate_codes())
+    from apps.labeling.models import VariantCode  # import local: labeling depende de catalog
+
+    coded = set(VariantCode.objects.values_list("variant_id", flat=True))
     unlinked_url = reverse("catalog:unlinked")
 
     for row in rows:
@@ -91,7 +94,7 @@ def find_issues() -> list[Issue]:
             add("no_sku", notes)
         if "repetido" in notes or v.sku in dup_codes:
             add("dup_sku", notes or "Código repetido en el último archivo de Contabilium")
-        if not v.barcode:
+        if v.pk not in coded:
             add("no_barcode")
         if not v.product.images:
             add("no_photo")

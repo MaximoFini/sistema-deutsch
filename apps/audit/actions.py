@@ -89,6 +89,11 @@ ACTIONS: dict[str, str] = {
     "fulfillment.batch_closed": "Tanda de preparación cerrada",
     "fulfillment.carrier_changed": "Lista de expresos editada",
     "shipment.label_printed": "Etiqueta o rótulo de envío impreso",
+    # Etiquetas QR
+    "labeling.codes_generated": "Códigos de etiqueta generados",
+    "labeling.labels_printed": "Etiquetas QR impresas",
+    "labeling.variant_verified": "Etiqueta de variante verificada",
+    "labeling.settings_changed": "Ajustes de etiquetas editados",
     # M6 · Mercado Libre
     "ml.question_answered": "Respuesta a pregunta de ML",
     "ml.message_sent": "Mensaje enviado en ML",

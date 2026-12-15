@@ -507,7 +507,12 @@ class ProductSearchView(PanelPermissionRequiredMixin, TemplateView):
             variants = (
                 Variant.objects.filter(is_active=True)
                 .select_related("product")
-                .filter(Q(sku__icontains=q) | Q(product__name__icontains=q) | Q(barcode__icontains=q))[:8]
+                .filter(
+                    Q(sku__icontains=q)
+                    | Q(product__name__icontains=q)
+                    | Q(barcode__icontains=q)
+                    | Q(label_code__code__iexact=q)
+                )[:8]
             )
             rows = [(v, manual.reference_price(v)) for v in variants]
         return {"rows": rows}
