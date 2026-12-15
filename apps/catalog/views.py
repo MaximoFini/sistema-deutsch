@@ -23,7 +23,8 @@ def _search(qs, q: str):
     q = (q or "").strip()
     if not q:
         return qs
-    return qs.filter(Q(sku__icontains=q)
+    return qs.filter(
+        Q(sku__icontains=q)
         | Q(barcode__icontains=q)
         | Q(label_code__code__iexact=q)
         | Q(product__name__icontains=q)

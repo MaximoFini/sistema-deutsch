@@ -105,10 +105,8 @@ def _products(q: str, limit: int) -> list[Result]:
     from apps.catalog.models import Variant
 
     qs = (
-        Variant.objects.filter(Q(sku__icontains=q)
-            | Q(product__name__icontains=q)
-            | Q(barcode=q)
-            | Q(label_code__code__iexact=q)
+        Variant.objects.filter(
+            Q(sku__icontains=q) | Q(product__name__icontains=q) | Q(barcode=q) | Q(label_code__code__iexact=q)
         )
         .select_related("product")
         .order_by("-is_active", "product__name", "sku")[:limit]
