@@ -243,6 +243,15 @@ def test_removed_variant_and_deleted_product_become_inactive():
 def test_import_all_continues_after_error_and_deactivates_missing(api):
     catalog.upsert_product(tn_samples.product(product_id=999))  # ya no existe en TN
     api.get("/products").mock(return_value=httpx.Response(200, json=[tn_samples.product(), {"id": 1003}]))
+    api.get("/categories").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"id": 1, "name": {"es": "Gorras"}, "parent": 0, "visibility": "visible"},
+                {"id": 2, "name": {"es": "Lycra"}, "parent": 1, "visibility": "visible"},
+            ],
+        )
+    )
     real_upsert = catalog.upsert_product
 
     def flaky(data):
@@ -254,6 +263,7 @@ def test_import_all_continues_after_error_and_deactivates_missing(api):
         stats = catalog.import_all(TiendanubeClient.from_credentials(sleep=lambda s: None))
     assert stats["products"] == 1 and stats["errors"][0]["id"] == 1003
     assert stats["deactivated"] == 1
+    assert stats["categories"] == 2
     gone = ExternalRef.objects.get(content_type__model="product", external_id="999")
     assert not Product.objects.get(pk=gone.object_id).is_active
 

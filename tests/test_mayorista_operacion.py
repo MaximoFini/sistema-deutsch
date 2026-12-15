@@ -570,7 +570,7 @@ def test_t11_account_history_with_client_statuses(customer, malla, staff):
     assert awaiting.channel_reference in page and preparing.channel_reference in page
     assert "Esperando tu pago" in page and "En preparación" in page
     assert "$ 2.500,00" in page and "Saldo por faltante" in page
-    assert customer.cuit[:2] in page and "Pedir un cambio de datos" in page
+    assert customer.cuit[:2] in page and "Mis datos" in page
 
 
 def test_t11_order_detail_invoice_tracking_and_isolation(customer, other_customer, malla, staff):
@@ -608,12 +608,65 @@ def test_t11_repeat_order_uses_current_stock_and_prices(customer, malla):
     assert {line.net for line in summary.lines} == {Decimal("12000.00"), Decimal("10000.00")}
 
 
-def test_t11_change_request_alerts_admins(customer, django_capture_on_commit_callbacks):
-    with django_capture_on_commit_callbacks(execute=True):
-        login(customer.user).post(reverse("store:change_request"), {"text": "Nos mudamos a Funes"})
-    alert = Alert.objects.get(alert_type__code="wholesale.data_change_requested")
-    assert "Nos mudamos a Funes" in alert.body and str(customer.pk) in alert.link_url
-    assert AuditLog.objects.filter(action="client.change_requested").exists()
+def profile_post(**over):
+    data = {
+        "legal_name": "Natatorio Nuevo SA",
+        "trade_name": "Natatorio Nuevo",
+        "vat_condition": "MONOTRIBUTO",
+        "street": "Córdoba",
+        "number": "1500",
+        "city": "Funes",
+        "province": "Santa Fe",
+        "postal_code": "2132",
+        "phone": "341 555-9999",
+        "email": "nuevo@natatorio.test",
+    }
+    data.update(over)
+    return data
+
+
+def test_t11_customer_edits_own_data_but_not_cuit(customer):
+    from apps.customers.models import Address
+
+    price_list = customer.customer.price_list_id
+    client = login(customer.user)
+    page = client.get(reverse("store:account") + "?seccion=datos").content.decode()
+    assert "No se puede cambiar" in page and 'id="cuit-locked"' in page
+    response = client.post(reverse("store:account"), {**profile_post(), "cuit": "20111111112"}, follow=True)
+    assert "guardamos tus datos" in response.content.decode()
+    customer.refresh_from_db()
+    customer.user.refresh_from_db()
+    cust = customer.customer
+    cust.refresh_from_db()
+    assert customer.cuit != "20111111112"  # el CUIT no se toca ni mandándolo a mano
+    assert cust.legal_name == "Natatorio Nuevo SA" and cust.vat_condition == "MONOTRIBUTO"
+    assert cust.phone == "341 555-9999" and cust.price_list_id == price_list
+    assert customer.user.email == "nuevo@natatorio.test" and cust.email == "nuevo@natatorio.test"
+    address = cust.addresses.filter(kind=Address.Kind.FISCAL).first()
+    assert (address.street, address.city, address.postal_code) == ("Córdoba", "Funes", "2132")
+    assert AuditLog.objects.filter(action="client.updated").exists()
+
+
+def test_t11_own_data_validation_and_taken_email(customer, staff):
+    client = login(customer.user)
+    response = client.post(reverse("store:account"), profile_post(legal_name=""))
+    assert response.status_code == 200 and "Revisá los datos" in response.content.decode()
+    response = client.post(reverse("store:account"), profile_post(email=staff[ADMIN].email))
+    assert "ya está registrado en otra cuenta" in response.content.decode()
+    customer.refresh_from_db()
+    assert customer.customer.legal_name != "Natatorio Nuevo SA"
+
+
+def test_t11_acting_user_cannot_edit_customer_data(customer, staff):
+    from apps.wholesale.access import ACTING_SESSION_KEY
+
+    client = login(staff[ADMIN])
+    session = client.session
+    session[ACTING_SESSION_KEY] = customer.customer_id
+    session.save()
+    client.post(reverse("store:account"), profile_post())
+    customer.customer.refresh_from_db()
+    assert customer.customer.legal_name != "Natatorio Nuevo SA"
 
 
 def test_t11_dispatched_and_pickup_emails_by_signal(

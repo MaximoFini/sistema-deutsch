@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.catalog.linking import relink_for_variant
-from apps.catalog.models import Product, Variant
+from apps.catalog.models import Product, StoreCategory, Variant
 from apps.integrations.models import ExternalRef
 from apps.integrations.services import find_by_external, link_external
 from apps.inventory import services as inventory
@@ -178,6 +178,36 @@ def deactivate_product(tn_product_id) -> bool:
     return True
 
 
+@transaction.atomic
+def sync_categories(client) -> int:
+    """Copia el árbol de categorías de Tiendanube (con su orden). Las que ya no existen se borran."""
+    rows = list(client.get_all("/categories"))
+    by_ext = {}
+    for position, data in enumerate(rows):
+        name = text(data.get("name")).strip()
+        if not name:
+            continue
+        obj, _ = StoreCategory.objects.update_or_create(
+            external_id=str(data["id"]),
+            defaults={
+                "name": name[:150],
+                "position": position,
+                "is_visible": data.get("visibility") != "hidden",
+            },
+        )
+        by_ext[str(data["id"])] = obj
+    for data in rows:
+        obj = by_ext.get(str(data["id"]))
+        if obj is None:
+            continue
+        parent = by_ext.get(str(data.get("parent") or ""))
+        if obj.parent_id != (parent.pk if parent else None):
+            obj.parent = parent
+            obj.save(update_fields=["parent", "updated_at"])
+    StoreCategory.objects.exclude(external_id__in=list(by_ext)).delete()
+    return len(by_ext)
+
+
 def import_all(client, updated_since=None) -> dict:
     """Importa todos los productos (o los cambiados desde `updated_since`).
 
@@ -187,6 +217,11 @@ def import_all(client, updated_since=None) -> dict:
     if updated_since:
         params["updated_at_min"] = updated_since.isoformat()
     stats = {"products": 0, "errors": []}
+    try:
+        stats["categories"] = sync_categories(client)
+    except Exception as exc:  # noqa: BLE001  (las categorías no deben frenar la importación de productos)
+        logger.exception("Error sincronizando las categorías de Tiendanube")
+        stats["errors"].append({"id": "categories", "error": f"{type(exc).__name__}: {exc}"[:300]})
     seen_ids = []
     for data in client.get_all("/products", params):
         seen_ids.append(str(data["id"]))

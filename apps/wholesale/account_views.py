@@ -19,7 +19,7 @@ from apps.sales.models import SalesDocument
 from . import accounts, acting, checkout, labels, payments
 from . import cart as cart_service
 from .access import StoreAccessMixin, acting_account
-from .forms import ChangeRequestForm
+from .forms import ProfileForm
 from .models import CustomerAccount, CustomerBalance, StoreSettings, WholesaleOrder
 
 
@@ -65,29 +65,51 @@ class AccountView(StoreAccessMixin, TemplateView):
             balance=CustomerBalance.balance_for(customer),
             movements=list(CustomerBalance.objects.filter(customer=customer).select_related("document")[:20]),
             account=account,
+            section="datos"
+            if self.request.GET.get("seccion") == "datos" or self.request.method == "POST"
+            else "pedidos",
+            orders_total=page.paginator.count,
             customer=customer,
             address=customer.addresses.filter(kind=Address.Kind.FISCAL).first(),
             cuit=accounts.format_cuit(account.cuit),
-            change_form=ChangeRequestForm(),
         )
+        ctx.setdefault("profile_form", ProfileForm(account=account, initial=self.profile_initial()))
         return ctx
 
+    def profile_initial(self) -> dict:
+        customer = self.shopper.customer
+        address = customer.addresses.filter(kind=Address.Kind.FISCAL).first()
+        return {
+            "legal_name": customer.legal_name,
+            "trade_name": customer.trade_name,
+            "vat_condition": customer.vat_condition,
+            "street": address.street if address else "",
+            "number": address.number if address else "",
+            "city": address.city if address else "",
+            "province": address.province if address else "",
+            "postal_code": address.postal_code if address else "",
+            "phone": customer.phone,
+            "email": self.shopper.account.user.email,
+        }
 
-class ChangeRequestView(StoreAccessMixin, View):
-    """«Pedir un cambio» de datos: avisa a los administradores (el CUIT no se cambia)."""
-
-    http_method_names = ["post"]
-
-    def post(self, request):
-        form = ChangeRequestForm(request.POST)
-        if not form.is_valid():
-            messages.error(request, "Contanos qué dato querés cambiar.")
-            return redirect("store:account")
-        accounts.request_change(
-            self.shopper.account, text=form.cleaned_data["text"], user=request.user, request=request
-        )
-        messages.success(request, "Recibimos tu pedido de cambio. Lo revisamos y te avisamos por email.")
-        return redirect("store:account")
+    def post(self, request, *args, **kwargs):
+        """Guarda los datos del cliente (todo menos el CUIT). Quien compra «en nombre de» no los edita."""
+        if self.shopper.acting:
+            messages.error(request, "Los datos de la cuenta los cambia el cliente desde su sesión.")
+            return redirect(reverse("store:account") + "?seccion=datos")
+        form = ProfileForm(request.POST, account=self.shopper.account, initial=self.profile_initial())
+        if form.is_valid():
+            try:
+                accounts.update_own_data(
+                    self.shopper.account, data=form.cleaned_data, user=request.user, request=request
+                )
+            except accounts.AccountError as exc:
+                form.add_error(None, str(exc))
+            else:
+                messages.success(request, "Listo, guardamos tus datos.")
+                return redirect(reverse("store:account") + "?seccion=datos")
+        messages.error(request, "Revisá los datos marcados en rojo.")
+        return self.render_to_response(self.get_context_data(profile_form=form))
 
 
 # ── Detalle del pedido, comprobantes y repetir ───────────────────────────────

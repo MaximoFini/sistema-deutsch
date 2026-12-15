@@ -24,6 +24,30 @@ class Rubro(TimeStampedModel):
         return f"{self.parent.name} › {self.name}" if self.parent_id else self.name
 
 
+class StoreCategory(TimeStampedModel):
+    """Árbol de categorías de la tienda de Tiendanube (se sincroniza con el catálogo).
+
+    Los productos guardan solo los nombres (`Product.categories`); este árbol dice cuál es el padre de
+    cada una, para que la tienda mayorista filtre igual que Tiendanube.
+    """
+
+    external_id = models.CharField("ID en Tiendanube", max_length=40, unique=True)
+    name = models.CharField("nombre", max_length=150)
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.CASCADE, related_name="children", verbose_name="padre"
+    )
+    position = models.PositiveIntegerField("orden", default=0)
+    is_visible = models.BooleanField("visible", default=True)
+
+    class Meta:
+        verbose_name = "categoría de la tienda"
+        verbose_name_plural = "categorías de la tienda"
+        ordering = ["position", "pk"]
+
+    def __str__(self) -> str:
+        return f"{self.parent.name} › {self.name}" if self.parent_id else self.name
+
+
 class Product(TimeStampedModel):
     class Kind(models.TextChoices):
         PRODUCT = "product", "Producto"

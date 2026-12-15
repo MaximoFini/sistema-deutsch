@@ -218,7 +218,9 @@ def update_data(account: CustomerAccount, *, data: dict, user, request=None) -> 
     )
 
 
-def _fill_customer(customer: Customer, account: CustomerAccount, overwrite: bool) -> None:
+def _fill_customer(
+    customer: Customer, account: CustomerAccount, overwrite: bool, *, keep_price_list: bool = False
+) -> None:
     """Copia los datos del registro al cliente. Sin `overwrite`, solo completa lo vacío."""
     data = account.registration
     fields = {
@@ -237,7 +239,7 @@ def _fill_customer(customer: Customer, account: CustomerAccount, overwrite: bool
     customer.tax_id_type = Customer.TaxIdType.CUIT
     customer.kind = Customer.Kind.WHOLESALE
     customer.credit_enabled = account.credit_enabled
-    if customer.price_list_id is None or overwrite:
+    if customer.price_list_id is None or (overwrite and not keep_price_list):
         customer.price_list = PriceList.objects.filter(code="MAYORISTA").first()
     customer.save()
     address = customer.addresses.filter(kind=Address.Kind.FISCAL).first()
@@ -356,20 +358,31 @@ def pending_count() -> int:
 
 
 @transaction.atomic
-def request_change(account: CustomerAccount, *, text: str, user, request=None) -> None:
-    """El cliente pide cambiar sus datos (el CUIT no): alerta para los administradores."""
-    text = (text or "").strip()[:1000]
-    if not text:
-        raise AccountError("Contanos qué dato querés cambiar.")
-    audit.record(user, "client.change_requested", account, request=request, pedido=text)
-    display, account_id = account.display_name, account.pk
-    stamp = timezone.now().strftime("%Y%m%d%H%M%S")
-    transaction.on_commit(
-        lambda: alerts.emit(
-            "wholesale.data_change_requested",
-            title=f"{display} pidió cambiar sus datos",
-            body=text,
-            link_url=f"/clientes-mayoristas/{account_id}/",
-            dedupe_key=f"change:{account_id}:{stamp}",
-        )
+def update_own_data(account: CustomerAccount, *, data: dict, user, request=None) -> None:
+    """El cliente corrige sus propios datos desde Mi cuenta (todo menos el CUIT).
+
+    Actualiza el registro, el email de ingreso y el cliente vinculado (sin tocar su lista de precios).
+    """
+    User = get_user_model()
+    email = str(data.get("email") or "").strip().lower()
+    if not email:
+        raise AccountError("Cargá un email.")
+    account = CustomerAccount.objects.select_for_update().select_related("user").get(pk=account.pk)
+    if User.objects.filter(email__iexact=email).exclude(pk=account.user_id).exists():
+        raise AccountError("Ese email ya está registrado en otra cuenta.")
+    before = {"cuit": account.cuit, "email": account.user.email, **account.registration}
+    new = dict(account.registration)
+    for key in DATA_FIELDS:
+        if key in data:
+            new[key] = str(data[key] or "").strip()
+    new["email"] = email
+    account.registration = new
+    account.save(update_fields=["registration", "updated_at"])
+    if account.user.email != email:
+        account.user.email = email
+        account.user.save(update_fields=["email"])
+    if account.customer_id:
+        _fill_customer(account.customer, account, overwrite=True, keep_price_list=True)
+    audit.record(
+        user, "client.updated", account, request=request, before=before, after={"cuit": account.cuit, **new}
     )

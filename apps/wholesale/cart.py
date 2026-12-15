@@ -193,6 +193,12 @@ def set_quantities(cart: Cart, quantities: dict[int, int], ctx: catalog.Context 
     return warnings
 
 
+def add_quantity(cart: Cart, variant_id: int, amount: int, ctx: catalog.Context | None = None) -> list[str]:
+    """Suma `amount` unidades a lo que ya hay en el carrito (compra rápida desde el catálogo)."""
+    current = dict(cart.items.values_list("variant_id", "quantity")).get(variant_id, 0)
+    return set_quantities(cart, {variant_id: current + amount}, ctx)
+
+
 def quantities_in_cart(cart: Cart) -> dict[int, int]:
     return dict(cart.items.values_list("variant_id", "quantity"))
 

@@ -29,7 +29,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.catalog.attributes import ordered_values
-from apps.catalog.models import Product, Variant
+from apps.catalog.models import Product, StoreCategory, Variant
 from apps.inventory.models import StockLevel
 from apps.inventory.services import default_warehouse
 from apps.pricing.models import PriceList, PriceListItem
@@ -161,6 +161,7 @@ def net_price(variant: Variant, ctx: Context | None = None) -> Decimal | None:
 class Filters:
     q: str = ""
     category: str = ""
+    subcategory: str = ""
     brand: str = ""
     size: str = ""
 
@@ -170,16 +171,23 @@ class Filters:
         return cls(
             q=get.get("q", "").strip()[:100],
             category=get.get("categoria", "").strip()[:150],
+            subcategory=get.get("subcategoria", "").strip()[:150],
             brand=get.get("marca", "").strip()[:100],
             size=get.get("talle", "").strip()[:30],
         )
 
     @property
     def active(self) -> bool:
-        return bool(self.q or self.category or self.brand or self.size)
+        return bool(self.q or self.category or self.subcategory or self.brand or self.size)
 
     def querystring(self) -> str:
-        pairs = {"q": self.q, "categoria": self.category, "marca": self.brand, "talle": self.size}
+        pairs = {
+            "q": self.q,
+            "categoria": self.category,
+            "subcategoria": self.subcategory,
+            "marca": self.brand,
+            "talle": self.size,
+        }
         return urlencode({k: v for k, v in pairs.items() if v})
 
 
@@ -208,6 +216,8 @@ def store_products(filters: Filters | None = None, ctx: Context | None = None) -
         products = products.filter(Q(name__icontains=filters.q) | Exists(sku_match))
     if filters.category:
         products = products.filter(Q(categories__contains=[filters.category]) | Q(category=filters.category))
+    if filters.subcategory:  # la subcategoría se busca junto con su categoría (hay «Mujer» en dos categorías)
+        products = products.filter(categories__contains=[filters.subcategory])
     if filters.brand:
         products = products.filter(brand=filters.brand)
     return (
@@ -215,6 +225,20 @@ def store_products(filters: Filters | None = None, ctx: Context | None = None) -
         .order_by("-has_available", "name", "pk")
         .prefetch_related(Prefetch("variants", queryset=variants.order_by("sku"), to_attr="store_variants"))
     )
+
+
+def category_tree(selling: set[str]) -> list[dict]:
+    """Categorías de Tiendanube (en su orden) con sus subcategorías, solo las que tienen algo a la venta.
+
+    Cada nodo: {"name", "children": [nombres]}. Vacío si todavía no se sincronizó el árbol.
+    """
+    tree = []
+    parents = StoreCategory.objects.filter(parent=None, is_visible=True).prefetch_related("children")
+    for parent in parents:
+        children = [c.name for c in parent.children.all() if c.is_visible and c.name in selling]
+        if parent.name in selling or children:
+            tree.append({"name": parent.name, "children": children})
+    return tree
 
 
 def filter_options(ctx: Context | None = None) -> dict:
@@ -237,6 +261,7 @@ def filter_options(ctx: Context | None = None) -> dict:
                 sizes.add(size)
         return {
             "categories": sorted(categories, key=str.lower),
+            "category_tree": category_tree(categories),
             "brands": sorted(brands, key=str.lower),
             "sizes": sort_sizes(sizes),
         }
@@ -335,6 +360,68 @@ def build_grid(variants, ctx: Context, cart_quantities: dict | None = None) -> G
         cells=cells,
         others=others,
     )
+
+
+def quick_options(variants, ctx: Context, in_cart: dict | None = None, script_id: str = "") -> dict | None:
+    """Opciones para comprar desde la tarjeta: botones de talle y/o color (los agotados quedan inactivos).
+
+    Devuelve None si no hay nada con stock. `groups`: grupos de botones en orden; `variants`: una fila por
+    variante con su valor en cada grupo, el máximo y lo que ya hay en el carrito (JSON para el navegador).
+    """
+    in_cart = in_cart or {}
+    rows = []
+    for v in variants:
+        rows.append(
+            {
+                "pk": v.pk,
+                "size": _attr(v.attributes, SIZE_KEYS),
+                "color": _attr(v.attributes, COLOR_KEYS),
+                "label": variant_label(v),
+                "max": available_from(v.free, ctx.margin),
+                "in_cart": in_cart.get(v.pk, 0),
+            }
+        )
+    if not any(r["max"] > 0 for r in rows):
+        return None
+    pairs = [(r["size"], r["color"]) for r in rows]
+    if len(rows) == 1:
+        groups = []
+    elif len(set(pairs)) == len(pairs) and any(p != ("", "") for p in pairs):
+        groups = []
+        sizes = [r["size"] for r in rows]
+        colors = [r["color"] for r in rows]
+        if any(sizes) and len(set(sizes)) > 1:
+            groups.append(
+                {"key": "size", "label": "Talle", "values": sort_sizes([s or "Único" for s in sizes])}
+            )
+        if any(colors) and len(set(colors)) > 1:
+            groups.append(
+                {
+                    "key": "color",
+                    "label": "Color",
+                    "values": sorted({c or "Único" for c in colors}, key=str.lower),
+                }
+            )
+        for r in rows:  # los vacíos se muestran como «Único»
+            r["size"] = r["size"] or ("Único" if any(g["key"] == "size" for g in groups) else "")
+            r["color"] = r["color"] or ("Único" if any(g["key"] == "color" for g in groups) else "")
+        if not groups:  # varios con el mismo talle y color: se eligen por su nombre completo
+            groups = None
+    else:
+        groups = None
+    if groups is None:  # atributos que no son talle/color (o repetidos): un solo grupo con el nombre completo
+        labels = [r["label"] or r["pk"] for r in rows]
+        groups = [{"key": "label", "label": "Opción", "values": [str(x) for x in labels]}]
+        for r, label in zip(rows, labels, strict=True):
+            r["label"] = str(label)
+    selected = [r["pk"] for r in rows if r["max"] > 0] if len(rows) > 1 else []
+    return {
+        "groups": groups,
+        "rows": rows,
+        "script_id": script_id,
+        "first": next(r for r in rows if r["max"] > 0),
+        "preselected": selected[0] if len(selected) == 1 else (rows[0]["pk"] if len(rows) == 1 else ""),
+    }
 
 
 def variant_label(variant: Variant) -> str:

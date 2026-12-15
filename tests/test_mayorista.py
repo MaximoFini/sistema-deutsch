@@ -685,6 +685,95 @@ def test_t7_add_to_cart_limits_to_available(customer_client, malla, approved):
     assert cart_service.quantities_in_cart(shopper_for(approved).cart()) == {b.pk: 2}
 
 
+class _FakeTN:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def get_all(self, path, params=None):
+        assert path == "/categories"
+        return iter(self.rows)
+
+
+def _tn_categories():
+    def row(id_, name, parent=0, visibility="visible"):
+        return {"id": id_, "name": {"es": name}, "parent": parent, "visibility": visibility}
+
+    return [
+        row(1, "Trajes de baño"), row(2, "Hombre", 1), row(3, "Mujer", 1),
+        row(4, "Mallas de competición"), row(5, "Mujer", 4),
+        row(6, "Fitness"), row(7, "", 0, "hidden"),
+    ]  # fmt: skip
+
+
+def test_t8_category_tree_sync_and_filter(customer_client):
+    from apps.catalog.models import StoreCategory
+    from apps.integrations.adapters.tiendanube.catalog import sync_categories
+
+    assert sync_categories(_FakeTN(_tn_categories())) == 6  # la oculta sin nombre no se copia
+    assert sync_categories(_FakeTN(_tn_categories()[:3])) == 3  # lo que ya no está en TN se borra
+    assert not StoreCategory.objects.filter(name="Fitness").exists()
+    sync_categories(_FakeTN(_tn_categories()))
+
+    def product(name, cats):
+        p = Product.objects.create(name=name, categories=cats)
+        v = Variant.objects.create(product=p, sku=name)
+        set_wholesale(v, Decimal("100"))
+        set_stock(v, 5)
+        return p
+
+    product("Malla M", ["Trajes de baño", "Mujer"])
+    product("Malla C", ["Mallas de competición", "Mujer"])
+    product("Short", ["Trajes de baño", "Hombre"])
+    ctx = customer_client.get(reverse("store:home")).context
+    tree = {n["name"]: n["children"] for n in ctx["options"]["category_tree"]}
+    assert tree == {"Trajes de baño": ["Hombre", "Mujer"], "Mallas de competición": ["Mujer"]}
+
+    def names(qs):
+        r = customer_client.get(reverse("store:home"), qs)
+        return sorted(p.name for p in r.context["products"])
+
+    assert names({"categoria": "Trajes de baño"}) == ["Malla M", "Short"]
+    assert names({"categoria": "Trajes de baño", "subcategoria": "Mujer"}) == ["Malla M"]
+    assert names({"categoria": "Mallas de competición", "subcategoria": "Mujer"}) == ["Malla C"]
+
+
+def test_t7_quick_add_from_catalog_card(customer_client, approved):
+    """Producto de una sola variante: la tarjeta compra directo y suma sobre lo que ya hay."""
+    product = Product.objects.create(name="Antiparra Kiel Aqua")
+    variant = Variant.objects.create(product=product, sku="KIEL-1")
+    set_wholesale(variant, Decimal("10000"))
+    set_stock(variant, 5)
+    page = customer_client.get(reverse("store:home")).content.decode()
+    assert reverse("store:quick_add", args=[product.pk]) in page
+    url = reverse("store:quick_add", args=[product.pk])
+    customer_client.post(url, {"variant": variant.pk, "qty": "2", "next": reverse("store:home")})
+    response = customer_client.post(
+        url, {"variant": variant.pk, "qty": "9", "next": reverse("store:home")}, follow=True
+    )
+    assert "Solo podés pedir hasta 5" in response.content.decode()
+    assert cart_service.quantities_in_cart(shopper_for(approved).cart()) == {variant.pk: 5}
+    # Un destino de otro sitio no se respeta, y una variante ajena no se agrega.
+    other = Variant.objects.create(product=Product.objects.create(name="Y"), sku="Y-1")
+    set_wholesale(other, Decimal("1"))
+    r = customer_client.post(url, {"variant": other.pk, "qty": "1", "next": "https://malo.test/"})
+    assert r["Location"] == reverse("store:home")
+    assert other.pk not in cart_service.quantities_in_cart(shopper_for(approved).cart())
+
+
+def test_t7_card_with_variants_has_chips(customer_client, malla):
+    product, variants = malla
+    set_stock(variants[("S", "Negro")], 0)  # sin stock: el botón existe pero va inactivo (lo resuelve el JS)
+    page = customer_client.get(reverse("store:home")).content.decode()
+    assert reverse("store:quick_add", args=[product.pk]) in page
+    assert 'data-chip-group="size"' in page and 'data-chip-group="color"' in page
+    assert f'id="qv-{product.pk}"' in page and "data-quick-select" not in page
+    quick = customer_client.get(reverse("store:home")).context["products"][0].quick
+    assert [g["key"] for g in quick["groups"]] == ["size", "color"]
+    assert quick["groups"][0]["values"] == ["S", "M"] and quick["groups"][1]["values"] == ["Azul", "Negro"]
+    assert {(r["size"], r["color"]): r["max"] for r in quick["rows"]}[("S", "Negro")] == 0
+    assert quick["preselected"] == ""  # hay varias con stock: el cliente elige
+
+
 def test_t7_invalid_quantity_message(customer_client, malla):
     product, variants = malla
     response = customer_client.post(

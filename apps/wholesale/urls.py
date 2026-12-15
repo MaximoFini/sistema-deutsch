@@ -32,12 +32,12 @@ urlpatterns = [
     path("estilo/", views.StyleGuideView.as_view(), name="style"),
     path("producto/<int:pk>/", views.ProductView.as_view(), name="product"),
     path("producto/<int:pk>/agregar/", views.AddToCartView.as_view(), name="add_to_cart"),
+    path("producto/<int:pk>/comprar/", views.QuickAddView.as_view(), name="quick_add"),
     path("carrito/", views.CartView.as_view(), name="cart"),
     path("carrito/actualizar/", views.CartUpdateView.as_view(), name="cart_update"),
     path("confirmar/", views.CheckoutView.as_view(), name="checkout"),
     path("pedidos/<int:number>/confirmado/", views.OrderDoneView.as_view(), name="order_done"),
     path("mi-cuenta/", account_views.AccountView.as_view(), name="account"),
-    path("mi-cuenta/cambio/", account_views.ChangeRequestView.as_view(), name="change_request"),
     path("pedidos/<int:number>/", account_views.StoreOrderDetailView.as_view(), name="order_detail"),
     path(
         "pedidos/<int:number>/comprobante/", account_views.ReceiptUploadView.as_view(), name="receipt_upload"

@@ -10,6 +10,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, TemplateView
@@ -267,8 +268,13 @@ class CatalogView(StoreAccessMixin, TemplateView):
         cctx = catalog.Context.load(self.shopper.customer)
         products = catalog.store_products(filters, cctx)
         page = Paginator(products, catalog.PAGE_SIZE).get_page(self.request.GET.get("page"))
+        in_cart = cart_service.quantities_in_cart(self.shopper.cart())
         for product in page.object_list:
             product.image = catalog.main_image(product)
+            # Compra rápida desde la tarjeta: botones de talle/color con el stock de cada uno.
+            product.quick = catalog.quick_options(
+                product.store_variants, cctx, in_cart, script_id=f"qv-{product.pk}"
+            )
             prices = [cctx.net(v.list_price) for v in product.store_variants]
             product.price_from = min(prices) if prices else None
             product.price_varies = len(set(prices)) > 1
@@ -335,6 +341,35 @@ class AddToCartView(StoreAccessMixin, View):
         else:
             messages.info(request, "No cargaste cantidades: el producto no está en tu carrito.")
         return redirect("store:product", pk=pk)
+
+
+class QuickAddView(StoreAccessMixin, View):
+    """Compra rápida desde la tarjeta del catálogo: suma unidades de una variante al carrito."""
+
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        product = get_object_or_404(Product, pk=pk, is_active=True)
+        back = request.POST.get("next", "")
+        if not url_has_allowed_host_and_scheme(back, {request.get_host()}, request.is_secure()):
+            back = reverse("store:home")
+        try:
+            variant_id = int(request.POST.get("variant", ""))
+            amount = cart_service.parse_quantity(request.POST.get("qty", "1"))
+        except (ValueError, cart_service.QuantityError) as exc:
+            messages.error(
+                request, str(exc) if isinstance(exc, cart_service.QuantityError) else "Revisá la cantidad."
+            )
+            return redirect(back)
+        if amount <= 0 or not product.variants.filter(pk=variant_id).exists():
+            messages.error(request, "Revisá la cantidad.")
+            return redirect(back)
+        warnings = cart_service.add_quantity(self.shopper.cart(), variant_id, amount)
+        for warning in warnings:
+            messages.warning(request, warning)
+        if not warnings:
+            messages.success(request, f"Sumamos {product.name} a tu carrito.")
+        return redirect(back)
 
 
 # ── Carrito ──────────────────────────────────────────────────────────────────

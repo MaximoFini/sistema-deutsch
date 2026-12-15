@@ -44,12 +44,56 @@
   .st-input:focus, .st-select:focus, .st-textarea:focus {
     outline: 3px solid var(--brand-water-300); border-color: var(--brand-blue-text);
   }
+  .st-input:disabled, .st-input-locked {
+    background: var(--brand-gray-50); color: var(--brand-gray-600); border-style: dashed; cursor: not-allowed;
+  }
+  .st-locked-help { display: flex; align-items: flex-start; gap: .35rem; }
+  .st-locked-help svg { flex: none; margin-top: .2rem; }
   .st-input[aria-invalid="true"] { border-color: var(--brand-danger); }
   .st-check { width: 1.25rem; height: 1.25rem; accent-color: var(--brand-blue-text); }
 
   /* Tarjetas y superficies */
   .st-card { background: #fff; border: 1px solid var(--brand-gray-200); border-radius: .75rem; }
   .st-product-card { display: flex; flex-direction: column; overflow: hidden; }
+  .st-product-link { display: flex; flex-direction: column; color: inherit; text-decoration: none; }
+  .st-quick { display: grid; grid-template-columns: 1fr; gap: .5rem; }
+  .st-chips { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .st-chips-legend { font-size: .85rem; font-weight: 600; color: var(--brand-gray-600); margin-bottom: .25rem; padding: 0; }
+  .st-chips-list { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .st-chip {
+    min-width: 2.75rem; min-height: 2.5rem; padding: .25rem .65rem; font-size: .95rem; font-weight: 600;
+    color: var(--brand-ink); background: #fff; border: 1px solid var(--ui-border-strong);
+    border-radius: var(--brand-radius); cursor: pointer;
+  }
+  .st-chip:hover:not(:disabled) { border-color: var(--brand-blue-text); background: var(--brand-water-50); }
+  .st-chip:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+  .st-chip[aria-pressed="true"] { background: var(--brand-blue-text); border-color: var(--brand-blue-text); color: #fff; }
+  .st-chip:disabled { color: var(--brand-gray-600); background: var(--brand-gray-50); border-style: dashed; text-decoration: line-through; cursor: not-allowed; }
+  .st-chips-missing .st-chips-legend { color: var(--brand-danger); }
+  .st-chips-missing .st-chip:not(:disabled) { border-color: var(--brand-danger); }
+  .st-quick-help.is-error { color: var(--brand-danger); font-weight: 600; }
+  .st-quick-buy { text-transform: uppercase; letter-spacing: .02em; }
+  .st-quick-help { margin-top: 0; }
+  .st-qty-row { display: grid; grid-template-columns: 1fr 3rem 3rem; gap: .5rem; }
+  .st-stepper-input {
+    min-width: 0; height: 3rem; text-align: center; font-size: 1.2rem; font-weight: 600; background: #fff;
+    border: 1px solid var(--ui-border-strong); border-radius: var(--brand-radius);
+    -moz-appearance: textfield; appearance: textfield;
+  }
+  .st-stepper-input::-webkit-outer-spin-button, .st-stepper-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .st-stepper-input:focus { outline: 3px solid var(--brand-water-300); border-color: var(--brand-blue-text); }
+  .st-stepper-btn {
+    height: 3rem; font-size: 1.75rem; font-weight: 700; line-height: 1; color: var(--brand-blue-text);
+    background: var(--brand-water-50); border: 1px solid var(--brand-water-300); border-radius: var(--brand-radius); cursor: pointer;
+  }
+  .st-stepper-btn:hover { background: var(--brand-water); }
+  .st-stepper-btn:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+
+  /* Pestañas de Mi cuenta */
+  .st-tabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--brand-gray-200); }
+  .st-tab { display: inline-flex; align-items: center; min-height: var(--brand-tap); padding: 0 .25rem; font-weight: 600; color: var(--brand-gray-600); border-bottom: 3px solid transparent; margin-bottom: -1px; text-decoration: none; }
+  .st-tab:hover { color: var(--brand-ink); }
+  .st-tab[aria-current="page"] { color: var(--brand-blue-text); border-bottom-color: var(--brand-blue-text); }
   .st-product-card img { aspect-ratio: 1 / 1; object-fit: cover; width: 100%; background: var(--brand-gray-50); }
 
   /* Alertas */

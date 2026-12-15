@@ -326,14 +326,49 @@ class CheckoutForm(StoreFormMixin, forms.Form):
         return data
 
 
-class ChangeRequestForm(StoreFormMixin, forms.Form):
-    text = forms.CharField(
-        label="¿Qué dato querés cambiar?",
-        max_length=1000,
-        widget=forms.Textarea(
-            attrs={"rows": 3, "placeholder": "Por ejemplo: nos mudamos a Av. San Martín 123, Rosario."}
-        ),
+class ProfileForm(StoreFormMixin, forms.Form):
+    """Los datos que el cliente puede cambiar solo desde Mi cuenta. El CUIT no está: no se edita."""
+
+    legal_name = forms.CharField(label="Razón social", max_length=255)
+    trade_name = forms.CharField(label="Nombre de fantasía", max_length=255, required=False)
+    vat_condition = forms.ChoiceField(label="Condición de IVA", choices=accounts.VAT_CHOICES)
+    street = forms.CharField(label="Calle", max_length=200)
+    number = forms.CharField(label="Número", max_length=20)
+    city = forms.CharField(label="Localidad", max_length=100)
+    province = forms.ChoiceField(label="Provincia", choices=[(p, p) for p in accounts.PROVINCES])
+    postal_code = forms.CharField(label="Código postal", max_length=10)
+    phone = forms.CharField(
+        label="Teléfono",
+        max_length=50,
+        widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "tel"}),
     )
+    email = forms.EmailField(
+        label="Email",
+        help_text="Es el que usás para ingresar y donde te avisamos de tus pedidos.",
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )
+
+    def __init__(self, *args, account=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account = account
+        # Datos cargados antes (importados de Contabilium o Tiendanube) pueden traer valores fuera de la lista:
+        # se conservan como opción para no obligar a cambiarlos.
+        for name, field in (
+            ("province", self.fields["province"]),
+            ("vat_condition", self.fields["vat_condition"]),
+        ):
+            current = self.initial.get(name)
+            if current and current not in [value for value, _ in field.choices]:
+                field.choices = [*field.choices, (current, current)]
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        taken = get_user_model().objects.filter(email__iexact=email)
+        if self.account is not None:
+            taken = taken.exclude(pk=self.account.user_id)
+        if taken.exists():
+            raise forms.ValidationError("Ese email ya está registrado en otra cuenta.")
+        return email
 
 
 class ReceiptForm(forms.Form):
