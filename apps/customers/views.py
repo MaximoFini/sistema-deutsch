@@ -9,6 +9,7 @@ from django.views.generic import TemplateView
 from apps.accounts.mixins import PanelPermissionRequiredMixin
 from apps.audit import services as audit
 from apps.core import sources
+from apps.core.safe import to_int
 
 from . import padron
 from .forms import ADDRESS_FIELDS, CustomerForm
@@ -35,12 +36,13 @@ class CustomerListView(PanelPermissionRequiredMixin, TemplateView):
                 Q(legal_name__icontains=q) | Q(trade_name__icontains=q) | Q(tax_id__icontains=q)
                 | Q(email__icontains=q) | Q(internal_code__icontains=q)
             )  # fmt: skip
-        if get.get("vendedor"):
-            qs = qs.filter(seller_id=get["vendedor"])
+        seller_id = to_int(get.get("vendedor"))
+        if seller_id is not None:
+            qs = qs.filter(seller_id=seller_id)
         page = Paginator(qs.order_by("legal_name"), 50).get_page(get.get("page"))
 
         ctx.update(
-            page=page, filters={"q": get.get("q", ""), "vendedor": get.get("vendedor", "")},
+            page=page, filters={"q": get.get("q", ""), "vendedor": get.get("vendedor", "") if seller_id is not None else ""},
             sellers=sellers(),
         )  # fmt: skip
         return ctx

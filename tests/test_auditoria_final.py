@@ -22,3 +22,8 @@ def test_search_with_null_byte_does_not_break(admin_client, name):
 def test_ledger_ignores_invalid_dates(admin_client, value):
     url = reverse("accounting:ledger")
     assert admin_client.get(url, {"desde": value, "hasta": value}).status_code == 200
+
+
+def test_customer_list_ignores_non_numeric_seller(admin_client):
+    assert admin_client.get(reverse("customers:list"), {"vendedor": "abc"}).status_code == 200
+    assert admin_client.get(reverse("customers:list"), {"vendedor": "²"}).status_code == 200
